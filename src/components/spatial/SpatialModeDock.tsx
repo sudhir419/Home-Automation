@@ -5,7 +5,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
-  Sun, Target, Film, Leaf, Flame, Sparkles,
+  Sun, Target, Film, Leaf, Flame,
 } from 'lucide-react';
 import { SpatialModeId, SPATIAL_MODES, SPRING_TRANSITIONS } from '../../styles/modes';
 

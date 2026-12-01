@@ -1,5 +1,5 @@
 // Residence User Profile Modal
-import { User, ShieldCheck, Bluetooth, MapPin, KeyRound, Clock, X, HeartHandshake } from 'lucide-react';
+import { ShieldCheck, Bluetooth, MapPin, KeyRound, X } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 
 interface Props {

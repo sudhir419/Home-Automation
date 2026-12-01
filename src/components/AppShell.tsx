@@ -1,16 +1,19 @@
 // ============================================================
-// APP SHELL — Sidebar, top bar, mobile nav (Premium Redesign)
+// APP SHELL — Sidebar, Top Bar, Direction-Aware Transitions & Bottom Nav
+// Phase 3 & 4 Polish: 44x44px hit targets, sliding bottom indicator, zero overlap
 // ============================================================
 import { useState, useEffect, useRef } from 'react';
-import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
-  Home, Layers, Zap, Lightbulb, Wind, Thermometer, Tv,
+  Home, Layers, Zap, Lightbulb, Thermometer, Tv,
   Calendar, Bluetooth, Activity, Settings, ChevronLeft,
   ChevronRight, Sun, Moon, Gauge, Sparkles, ArrowLeft,
-  MoreVertical, Bell, Sliders, Info, X, Download,
+  MoreVertical, Bell, Sliders, X, Download,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { useAppStore } from '../store/appStore';
+import { MOTION_SPRINGS, PAGE_TRANSITION_VARIANTS } from '../styles/motion';
 import BluetoothBadge from './BluetoothBadge';
 import UserProfileModal from './UserProfileModal';
 
@@ -44,9 +47,7 @@ const NAV_GROUPS = [
   },
   {
     label: 'App',
-    items: [
-      { to: '/settings', icon: Settings, label: 'Settings' },
-    ],
+    items: [{ to: '/settings', icon: Settings, label: 'Settings' }],
   },
 ];
 
@@ -58,7 +59,6 @@ const BOTTOM_NAV = [
   { to: '/settings', icon: Settings, label: 'More' },
 ];
 
-// 3-dot overflow menu items
 const OVERFLOW_MENU = [
   { to: '/smart-modes', icon: Sliders, label: 'Smart Modes' },
   { to: '/notifications', icon: Bell, label: 'Notifications' },
@@ -76,13 +76,12 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
-  const [canInstall, setCanInstall] = useState(false);
+  const [, setCanInstall] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { toggle, isDark } = useTheme();
   const activity = useAppStore((s) => s.activity);
 
-  // Check if beforeinstallprompt is ready
   useEffect(() => {
     if ((window as unknown as { deferredPrompt?: unknown }).deferredPrompt) {
       setCanInstall(true);
@@ -93,7 +92,11 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
   }, []);
 
   const handleInstallClick = async () => {
-    const promptEvent = (window as unknown as { deferredPrompt?: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } }).deferredPrompt;
+    const promptEvent = (
+      window as unknown as {
+        deferredPrompt?: { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+      }
+    ).deferredPrompt;
     if (promptEvent) {
       promptEvent.prompt();
       const choice = await promptEvent.userChoice;
@@ -102,44 +105,20 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
       }
       (window as unknown as { deferredPrompt?: unknown }).deferredPrompt = null;
     } else {
-      alert('To install Home Automation, tap your browser menu (⋮) and select "Add to Home screen" or "Install app".');
+      alert(
+        'To install Home Automation, tap your browser menu (⋮) and select "Add to Home screen" or "Install app".'
+      );
     }
     setOverflowOpen(false);
   };
 
-  // Page title from path
   const pageTitle = getPageTitle(location.pathname);
-
-  // Unread notifications count
   const unreadCount = activity.filter((e) => e.level === 'warning' || e.level === 'error').length;
 
-  // ── Floating pill sliding-indicator ──────────────────────────
-  const activeIndex = BOTTOM_NAV.findIndex((item) =>
-    item.exact
-      ? location.pathname === item.to
-      : location.pathname === item.to || location.pathname.startsWith(item.to + '/')
-  );
-  const pillRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-
-  useEffect(() => {
-    const pill = pillRef.current;
-    const activeEl = itemRefs.current[activeIndex];
-    if (!pill || !activeEl) return;
-    const parent = activeEl.closest('nav') as HTMLElement | null;
-    if (!parent) return;
-    const parentRect = parent.getBoundingClientRect();
-    const itemRect = activeEl.getBoundingClientRect();
-    pill.style.transform = `translateX(${itemRect.left - parentRect.left}px)`;
-    pill.style.width = `${itemRect.width}px`;
-  }, [activeIndex, location.pathname]);
-
-  // Close overflow menu on route change
   useEffect(() => {
     setOverflowOpen(false);
   }, [location.pathname]);
 
-  // Close overflow on outside click
   const overflowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!overflowOpen) return;
@@ -152,20 +131,16 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [overflowOpen]);
 
-  // ── Theme-aware pill styles ───────────────────────────────────
-  const navBg = isDark
-    ? 'rgba(10,10,10,0.80)'
-    : 'rgba(255,255,255,0.85)';
+  const navBg = isDark ? 'rgba(13, 18, 30, 0.86)' : 'rgba(255, 255, 255, 0.88)';
   const navBorder = isDark
-    ? '1px solid rgba(255,255,255,0.08)'
-    : '1px solid rgba(255,255,255,0.4)';
+    ? '1px solid rgba(148, 163, 184, 0.16)'
+    : '1px solid rgba(148, 163, 184, 0.25)';
 
   return (
     <div className="app-shell">
-      {/* User Residence Profile Modal */}
       <UserProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      {/* === Desktop Sidebar === */}
+      {/* Desktop Sidebar */}
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
         <div
           className="sidebar-logo"
@@ -174,7 +149,9 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           title="Click to view Resident Profile"
           role="button"
           tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setProfileOpen(true); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') setProfileOpen(true);
+          }}
         >
           <div className="sidebar-logo-icon">
             <HomeIcon />
@@ -204,7 +181,6 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           )}
         </div>
 
-        {/* Nav groups */}
         <nav className="sidebar-nav" aria-label="Sidebar navigation">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="nav-group">
@@ -225,8 +201,8 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           ))}
         </nav>
 
-        {/* Collapse toggle */}
         <button
+          type="button"
           className="sidebar-collapse-btn"
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -235,15 +211,16 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
         </button>
       </aside>
 
-      {/* === Desktop/tablet Top Bar === */}
+      {/* Desktop Top Bar */}
       <header className="topbar" aria-label="Application header">
         <div className="topbar-left">
           {location.pathname !== '/' && (
             <button
+              type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => navigate(-1)}
               aria-label="Go back"
-              style={{ padding: '6px 8px' }}
+              style={{ minWidth: 44, minHeight: 44 }}
             >
               <ArrowLeft size={18} />
             </button>
@@ -253,37 +230,46 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
         <div className="topbar-right">
           {onOpen3D && (
             <button
+              type="button"
               className="btn btn-ghost btn-sm"
               onClick={onOpen3D}
-              aria-label="Open 3D view"
+              aria-label="Open 3D Residence View"
               title="Open 3D Residency View"
-              style={{ gap: 'var(--space-1)' }}
+              style={{ minWidth: 44, minHeight: 44, gap: 'var(--space-1)' }}
             >
               <Sparkles size={18} />
             </button>
           )}
           <BluetoothBadge compact />
           <button
+            type="button"
             className="theme-toggle"
+            style={{ minWidth: 44, minHeight: 44 }}
             onClick={toggle}
-            aria-label="Toggle theme"
+            aria-label="Toggle color theme"
           >
             {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </header>
 
-      {/* === Mobile Top Bar === */}
+      {/* Mobile Top Bar (Minimum 44x44 tap targets on every icon button) */}
       <header className="mobile-topbar" aria-label="Mobile application header">
-        {/* Left: Back or Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           {location.pathname !== '/' ? (
             <button
+              type="button"
               style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                padding: '6px', borderRadius: 10,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 12,
                 color: 'var(--color-text-primary)',
-                display: 'flex', alignItems: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
               onClick={() => navigate(-1)}
               aria-label="Go back"
@@ -291,30 +277,38 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
               <ArrowLeft size={20} />
             </button>
           ) : (
-            <div style={{ width: 8 }} />
+            <div style={{ width: 6 }} />
           )}
-          <span style={{
-            fontWeight: 700,
-            fontSize: 17,
-            color: 'var(--color-text-primary)',
-            letterSpacing: '-0.01em',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}>
+          <span
+            style={{
+              fontWeight: 700,
+              fontSize: 17,
+              color: 'var(--color-text-primary)',
+              letterSpacing: '-0.01em',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {location.pathname === '/' ? 'Home Auto' : pageTitle}
           </span>
         </div>
 
-        {/* Right: BT badge, theme, 3D, 3-dot menu */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
           {onOpen3D && (
             <button
+              type="button"
               style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                padding: '6px', borderRadius: 10,
-                color: 'var(--color-text-secondary)',
-                display: 'flex', alignItems: 'center',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 12,
+                color: '#3B82F6',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
               onClick={onOpen3D}
               aria-label="Open 3D view"
@@ -324,26 +318,39 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           )}
           <BluetoothBadge compact />
           <button
+            type="button"
             style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              padding: '6px', borderRadius: 10,
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              minWidth: 44,
+              minHeight: 44,
+              borderRadius: 12,
               color: 'var(--color-text-secondary)',
-              display: 'flex', alignItems: 'center',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
             onClick={toggle}
-            aria-label="Toggle theme"
+            aria-label="Toggle color theme"
           >
             {isDark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
 
-          {/* 3-dot overflow menu trigger */}
           <div ref={overflowRef} style={{ position: 'relative' }}>
             <button
+              type="button"
               style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                padding: '6px', borderRadius: 10,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 12,
                 color: 'var(--color-text-secondary)',
-                display: 'flex', alignItems: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 position: 'relative',
               }}
               onClick={() => setOverflowOpen((o) => !o)}
@@ -351,80 +358,99 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
               aria-expanded={overflowOpen}
             >
               <MoreVertical size={20} />
-              {/* Unread dot */}
               {unreadCount > 0 && (
-                <span style={{
-                  position: 'absolute', top: 4, right: 4,
-                  width: 7, height: 7, borderRadius: '50%',
-                  background: '#ef4444',
-                }} />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 10,
+                    right: 10,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#ef4444',
+                  }}
+                />
               )}
             </button>
 
-            {/* Dropdown */}
             {overflowOpen && (
               <div
                 style={{
                   position: 'absolute',
-                  top: 'calc(100% + 8px)',
+                  top: 'calc(100% + 6px)',
                   right: 0,
-                  minWidth: 200,
+                  minWidth: 210,
                   borderRadius: 16,
-                  background: isDark
-                    ? 'rgba(18,18,18,0.95)'
-                    : 'rgba(255,255,255,0.97)',
+                  background: isDark ? 'rgba(13, 18, 30, 0.96)' : 'rgba(255, 255, 255, 0.97)',
                   backdropFilter: 'blur(20px)',
                   WebkitBackdropFilter: 'blur(20px)',
                   border: '1px solid var(--color-border)',
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+                  boxShadow: '0 10px 34px rgba(0,0,0,0.28)',
                   zIndex: 500,
                   overflow: 'hidden',
-                  animation: 'fadeInDown 150ms ease',
                 }}
               >
-                {/* Header row */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '10px 14px 8px',
-                  borderBottom: '1px solid var(--color-border)',
-                }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 14px 8px',
+                    borderBottom: '1px solid var(--color-border)',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: 'var(--color-text-tertiary)',
+                    }}
+                  >
                     More
                   </span>
                   <button
+                    type="button"
+                    aria-label="Close menu"
                     onClick={() => setOverflowOpen(false)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2, color: 'var(--color-text-tertiary)' }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      minWidth: 32,
+                      minHeight: 32,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--color-text-tertiary)',
+                    }}
                   >
                     <X size={14} />
                   </button>
                 </div>
-                {/* Install App Button */}
                 <button
+                  type="button"
                   onClick={handleInstallClick}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 14,
+                    gap: 12,
                     width: '100%',
-                    padding: '10px 14px',
-                    background: 'transparent',
+                    minHeight: 44,
+                    padding: '10px 16px',
+                    background: 'rgba(59,130,246,0.12)',
                     border: 'none',
                     borderBottom: '1px solid var(--color-border)',
-                    color: 'var(--color-text-primary)',
+                    color: '#3B82F6',
                     fontSize: 14,
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: 'pointer',
                     textAlign: 'left',
-                    transition: 'background 100ms',
                   }}
                 >
-                  <span style={{
-                    width: 40, height: 40, borderRadius: 12,
-                    background: 'rgba(59,130,246,0.14)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                  }}>
-                    <Download size={18} style={{ color: '#3B82F6' }} />
-                  </span>
+                  <Download size={18} style={{ color: '#3B82F6', flexShrink: 0 }} />
                   <span>Install App</span>
                 </button>
 
@@ -437,30 +463,41 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
                       to={item.to}
                       onClick={() => setOverflowOpen(false)}
                       style={{
-                        display: 'flex', alignItems: 'center', gap: 14,
-                        padding: '10px 14px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        minHeight: 44,
+                        padding: '10px 16px',
                         textDecoration: 'none',
-                        color: 'var(--color-text-primary)',
-                        background: isActive ? 'rgba(59,130,246,0.07)' : 'transparent',
-                        fontSize: 14, fontWeight: isActive ? 600 : 400,
-                        transition: 'background 100ms',
+                        color: isActive ? '#3B82F6' : 'var(--color-text-primary)',
+                        background: isActive ? 'rgba(59,130,246,0.08)' : 'transparent',
+                        fontSize: 14,
+                        fontWeight: isActive ? 600 : 400,
                       }}
                     >
-                      <span style={{
-                        width: 40, height: 40, borderRadius: 12,
-                        background: isActive ? 'rgba(59,130,246,0.18)' : 'rgba(255,255,255,0.06)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        border: isActive ? '1px solid rgba(59,130,246,0.3)' : '1px solid rgba(255,255,255,0.06)',
-                      }}>
-                        <Icon size={18} style={{ color: isActive ? '#3B82F6' : 'var(--color-text-secondary)' }} />
-                      </span>
-                      <span style={{ flex: 1 }}>{item.label}</span>
+                      <Icon
+                        size={17}
+                        style={{
+                          color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
+                          flexShrink: 0,
+                        }}
+                      />
+                      {item.label}
                       {item.to === '/notifications' && unreadCount > 0 && (
-                        <span style={{
-                          background: '#ef4444', color: '#fff',
-                          borderRadius: 10, fontSize: 10, fontWeight: 700,
-                          padding: '1px 6px', minWidth: 18, textAlign: 'center',
-                        }}>
+                        <span
+                          className="tabular-numbers"
+                          style={{
+                            marginLeft: 'auto',
+                            background: '#ef4444',
+                            color: '#fff',
+                            borderRadius: 10,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            minWidth: 18,
+                            textAlign: 'center',
+                          }}
+                        >
                           {unreadCount}
                         </span>
                       )}
@@ -473,22 +510,30 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
         </div>
       </header>
 
-      {/* === Main Content === */}
+      {/* Main Content with GPU Page Transitions */}
       <main
-        className={`main-content page-enter ${collapsed ? 'sidebar-collapsed' : ''}`}
+        className={`main-content ${collapsed ? 'sidebar-collapsed' : ''}`}
         id="main-content"
         aria-label="Page content"
       >
-        {children}
+        <motion.div
+          key={location.pathname}
+          variants={PAGE_TRANSITION_VARIANTS}
+          initial="initial"
+          animate="animate"
+          style={{ width: '100%' }}
+        >
+          {children}
+        </motion.div>
       </main>
 
-      {/* === Bottom Nav (mobile) — Floating Pill with 9:16 Centering & Safe-Area === */}
+      {/* Mobile Floating Bottom Nav with Framer Motion layoutId Sliding Pill */}
       <nav
         className="bottom-nav"
         aria-label="Bottom navigation"
         style={{
           position: 'fixed',
-          bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))',
+          bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
           left: 12,
           right: 12,
           width: 'auto',
@@ -500,94 +545,91 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           WebkitBackdropFilter: 'blur(24px) saturate(180%)',
           background: navBg,
           border: navBorder,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.2), 0 2px 8px rgba(0,0,0,0.1)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.28), 0 2px 8px rgba(0,0,0,0.12)',
         }}
       >
-        {/* Animated sliding indicator pill */}
-        <div
-          ref={pillRef}
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: 6,
-            height: 'calc(100% - 12px)',
-            borderRadius: 22,
-            background: isDark
-              ? 'rgba(59,130,246,0.15)'
-              : 'rgba(59,130,246,0.12)',
-            pointerEvents: 'none',
-            transition: 'transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1), width 300ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-            willChange: 'transform, width',
-          }}
-        />
         <div
           className="bottom-nav-inner"
           style={{
             display: 'flex',
             justifyContent: 'space-evenly',
             alignItems: 'stretch',
-            padding: '8px 4px',
+            padding: '6px 4px',
             position: 'relative',
           }}
         >
-          {BOTTOM_NAV.map((item, idx) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.exact}
-              ref={(el) => { itemRefs.current[idx] = el; }}
-              className="bottom-nav-item"
-              aria-label={item.label}
-              style={({ isActive }) => ({
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 3,
-                padding: '4px 12px',
-                borderRadius: 20,
-                textDecoration: 'none',
-                color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
-                transition: 'color 200ms ease',
-                minWidth: 48,
-                position: 'relative',
-                zIndex: 1,
-                flex: 1,
-              })}
-            >
-              {({ isActive }) => (
-                <>
+          {BOTTOM_NAV.map((item) => {
+            const isActive = item.exact
+              ? location.pathname === item.to
+              : location.pathname === item.to || location.pathname.startsWith(item.to + '/');
+
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.exact}
+                className="bottom-nav-item"
+                aria-label={item.label}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 3,
+                  minHeight: 46,
+                  padding: '6px 8px',
+                  borderRadius: 22,
+                  textDecoration: 'none',
+                  color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
+                  minWidth: 48,
+                  position: 'relative',
+                  flex: 1,
+                }}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="bottom-nav-sliding-pill"
+                    transition={MOTION_SPRINGS.pill}
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      inset: 2,
+                      borderRadius: 22,
+                      background: isDark ? 'rgba(59,130,246,0.18)' : 'rgba(59,130,246,0.13)',
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+                <motion.span
+                  animate={{ scale: isActive ? 1.1 : 1 }}
+                  transition={MOTION_SPRINGS.snappy}
+                  style={{ position: 'relative', zIndex: 1, display: 'flex' }}
+                >
                   <item.icon
-                    size={21}
+                    size={20}
                     aria-hidden="true"
                     style={{
                       color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
-                      transition: 'color 200ms ease',
                     }}
                   />
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: isActive ? 700 : 500,
-                      lineHeight: 1,
-                      color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
-                      transition: 'color 200ms ease, font-weight 200ms ease',
-                    }}
-                  >
-                    {item.label}
-                  </span>
-                </>
-              )}
-            </NavLink>
-          ))}
+                </motion.span>
+                <span
+                  style={{
+                    position: 'relative',
+                    zIndex: 1,
+                    fontSize: 10,
+                    fontWeight: isActive ? 700 : 500,
+                    lineHeight: 1,
+                    color: isActive ? '#3B82F6' : 'var(--color-text-secondary)',
+                  }}
+                >
+                  {item.label}
+                </span>
+              </NavLink>
+            );
+          })}
         </div>
       </nav>
-
-      <style>{`
-        @keyframes fadeInDown {
-          from { opacity: 0; transform: translateY(-6px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
     </div>
   );
 }

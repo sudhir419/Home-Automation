@@ -1,13 +1,17 @@
 // ============================================================
 // SMART MODES PAGE — Home / Away / Night / Sleep / Custom
+// Fixed 360px-430px mobile layout (no button cropping),
+// sliding selection highlight, press feedback & ring pulse
 // ============================================================
 import { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Home, Car, Moon, Zap, Sliders, Check, Star,
   Lightbulb, Wind, Tv, Lock, ChevronRight, Info,
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
-import { showToast } from '../components/ToastContainer';
+import { showToast } from '../hooks/useToast';
+import { MOTION_SPRINGS } from '../styles/motion';
 
 interface SmartMode {
   id: string;
@@ -36,7 +40,7 @@ const MODES: SmartMode[] = [
     name: 'Away',
     icon: Car,
     description: 'Save energy when nobody is home.',
-    color: '#f59e0b',
+    color: '#F59E0B',
     actions: [
       { label: 'Lights', detail: 'All lights OFF' },
       { label: 'Climate', detail: 'All fans OFF' },
@@ -48,7 +52,7 @@ const MODES: SmartMode[] = [
     name: 'Night',
     icon: Moon,
     description: 'Wind-down mode for evening hours.',
-    color: '#8b5cf6',
+    color: '#8B5CF6',
     actions: [
       { label: 'Lights', detail: 'Dim bedroom lights 30%' },
       { label: 'Climate', detail: 'Bedroom fan ON low' },
@@ -59,8 +63,8 @@ const MODES: SmartMode[] = [
     id: 'sleep',
     name: 'Sleep',
     icon: Zap,
-    description: 'Minimum activity for a good night\'s rest.',
-    color: '#3b82f6',
+    description: "Minimum activity for a good night's rest.",
+    color: '#06B6D4',
     actions: [
       { label: 'Lights', detail: 'All lights OFF' },
       { label: 'Climate', detail: 'Fan ON silent' },
@@ -72,7 +76,7 @@ const MODES: SmartMode[] = [
     name: 'Custom',
     icon: Sliders,
     description: 'Your personalized mode — configure in Settings.',
-    color: '#ec4899',
+    color: '#EC4899',
     actions: [
       { label: 'Lights', detail: 'User-defined' },
       { label: 'Climate', detail: 'User-defined' },
@@ -98,86 +102,75 @@ export default function SmartModesPage() {
   const [activating, setActivating] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const activeMode = ((preferences as unknown) as Record<string, unknown>).activeMode as string | undefined;
+  const activeMode = preferences.activeMode || (preferences.defaultRoomId ?? undefined);
 
   function activateMode(modeId: string) {
     setActivating(modeId);
 
-    // Simulate applying mode effects (batch device commands)
     setTimeout(() => {
       const mode = MODES.find((m) => m.id === modeId);
       if (!mode) return;
 
       if (modeId === 'away' || modeId === 'sleep') {
-        // Turn everything OFF
         devices.forEach((d) => setDeviceState(d.id, 'off'));
         showToast(`${mode.name} Mode — All devices turned OFF`, 'info');
       } else if (modeId === 'home') {
-        // Turn on lights category
-        devices
-          .filter((d) => d.category === 'lighting')
-          .forEach((d) => setDeviceState(d.id, 'on'));
+        devices.filter((d) => d.category === 'lighting').forEach((d) => setDeviceState(d.id, 'on'));
         showToast(`${mode.name} Mode activated`, 'success');
       } else if (modeId === 'night') {
-        // Lights off, fans on
-        devices
-          .filter((d) => d.category === 'lighting')
-          .forEach((d) => setDeviceState(d.id, 'off'));
-        devices
-          .filter((d) => d.category === 'climate')
-          .forEach((d) => setDeviceState(d.id, 'on'));
+        devices.filter((d) => d.category === 'lighting').forEach((d) => setDeviceState(d.id, 'off'));
+        devices.filter((d) => d.category === 'climate').forEach((d) => setDeviceState(d.id, 'on'));
         showToast(`${mode.name} Mode activated`, 'success');
       } else {
         showToast(`${mode.name} Mode activated`, 'success');
       }
 
-      // Store active mode in preferences (using setPreference as generic KV)
-      setPreference('defaultRoomId' as never, modeId as never);
+      setPreference('activeMode', modeId);
       setActivating(null);
-    }, 800);
+    }, 550);
   }
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={{ maxWidth: '100%', overflowX: 'hidden' }}>
+      <div className="page-header" style={{ marginBottom: 16 }}>
         <div>
           <h2>Smart Modes</h2>
           <p>Activate a preset to control multiple devices at once</p>
         </div>
       </div>
 
-      {/* Active mode banner */}
       {activeMode && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 10,
-            padding: '12px 16px',
+            padding: '12px 14px',
             borderRadius: 14,
-            background: 'rgba(59,130,246,0.12)',
-            border: '1px solid rgba(59,130,246,0.25)',
-            marginBottom: 20,
+            background: 'rgba(59, 130, 246, 0.12)',
+            border: '1px solid rgba(59, 130, 246, 0.28)',
+            marginBottom: 16,
           }}
         >
-          <Star size={16} style={{ color: '#3B82F6' }} />
+          <Star size={16} style={{ color: '#3B82F6', flexShrink: 0 }} />
           <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)', fontWeight: 500 }}>
-            Active: <strong style={{ color: '#3B82F6' }}>
+            Active:{' '}
+            <strong style={{ color: '#60A5FA' }}>
               {MODES.find((m) => m.id === activeMode)?.name ?? activeMode} Mode
             </strong>
           </span>
         </div>
       )}
 
-      {/* Info note */}
       <div className="alert info mb-5" style={{ fontSize: 'var(--text-xs)' }}>
-        <Info size={13} />
-        Smart Modes send batch commands to your connected ESP32 via Bluetooth.
-        Ensure Bluetooth is connected for real hardware effects.
+        <Info size={14} style={{ flexShrink: 0 }} />
+        <span>
+          Smart Modes send batch commands to your connected ESP32 via Bluetooth. Ensure Bluetooth is connected for real hardware effects.
+        </span>
       </div>
 
-      {/* Mode cards */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Mode cards — Responsive mobile wrapping ensures 0 horizontal cropping */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {MODES.map((mode) => {
           const Icon = mode.icon;
           const isActive = activeMode === mode.id;
@@ -185,141 +178,164 @@ export default function SmartModesPage() {
           const isActivating = activating === mode.id;
 
           return (
-            <div
+            <motion.div
               key={mode.id}
+              whileTap={{ scale: 0.99 }}
+              transition={MOTION_SPRINGS.snappy}
               className="card"
               style={{
-                padding: '12px 14px',
-                border: isActive ? `1.5px solid ${mode.color}40` : undefined,
-                background: isActive ? `${mode.color}08` : undefined,
-                transition: 'all 200ms ease',
+                position: 'relative',
+                padding: '14px',
+                border: isActive ? `1.5px solid ${mode.color}66` : undefined,
+                background: isActive ? `${mode.color}0F` : undefined,
+                boxShadow: isActive ? `0 0 22px ${mode.color}22` : undefined,
                 overflow: 'hidden',
-                boxSizing: 'border-box',
               }}
             >
-              {/* Header row */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 10,
                   cursor: 'pointer',
                   width: '100%',
                   minWidth: 0,
-                  boxSizing: 'border-box',
                 }}
                 onClick={() => setExpanded(isExpanded ? null : mode.id)}
               >
-                {/* Icon */}
                 <div
                   style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 10,
-                    background: `${mode.color}18`,
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: `${mode.color}1F`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <Icon size={17} style={{ color: mode.color }} />
+                  <Icon size={19} style={{ color: mode.color }} />
                 </div>
 
-                {/* Text */}
-                <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2,
-                  }}>
-                    <span style={{
-                      fontWeight: 600,
-                      fontSize: 'var(--text-base)',
-                      color: 'var(--color-text-primary)',
-                      whiteSpace: 'nowrap',
-                    }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 2 }}>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 'var(--text-base)',
+                        color: 'var(--color-text-primary)',
+                      }}
+                    >
                       {mode.name}
                     </span>
                     {isActive && (
-                      <span style={{
-                        fontSize: 9,
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: 12,
-                        background: `${mode.color}20`,
-                        color: mode.color,
-                        letterSpacing: '0.03em',
-                        textTransform: 'uppercase',
-                        flexShrink: 0,
-                      }}>
+                      <span
+                        style={{
+                          fontSize: 9,
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: 12,
+                          background: `${mode.color}24`,
+                          color: mode.color,
+                          letterSpacing: '0.04em',
+                          textTransform: 'uppercase',
+                          flexShrink: 0,
+                        }}
+                      >
                         Active
                       </span>
                     )}
                   </div>
-                  <p style={{
-                    fontSize: 'var(--text-xs)',
-                    color: 'var(--color-text-secondary)',
-                    margin: 0,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}>
+                  <p
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--color-text-secondary)',
+                      margin: 0,
+                      lineHeight: 1.4,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
                     {mode.description}
                   </p>
                 </div>
 
-                {/* Actions */}
                 <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexShrink: 0 }}>
                   <button
+                    type="button"
                     className={`btn btn-sm ${isActive ? 'btn-secondary' : 'btn-primary'}`}
-                    onClick={(e) => { e.stopPropagation(); activateMode(mode.id); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      activateMode(mode.id);
+                    }}
                     disabled={isActivating || isActive}
                     style={{
-                      padding: '5px 10px',
+                      minHeight: 38,
+                      padding: '6px 12px',
                       borderRadius: 'var(--radius-full)',
                       background: isActive ? undefined : mode.color,
                       borderColor: isActive ? undefined : mode.color,
-                      color: '#FFFFFF',
-                      fontSize: 11,
-                      fontWeight: 600,
+                      color: isActive ? mode.color : '#FFFFFF',
+                      fontSize: 12,
+                      fontWeight: 700,
                       flexShrink: 0,
                     }}
                   >
                     {isActivating ? (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span
-                          style={{
-                            width: 10, height: 10,
-                            borderRadius: '50%',
-                            border: '2px solid currentColor',
-                            borderTopColor: 'transparent',
-                            display: 'inline-block',
-                            animation: 'spin 0.6s linear infinite',
-                          }}
-                        />
-                        Loading
-                      </span>
+                      'Applying…'
                     ) : isActive ? (
-                      <><Check size={12} /> Active</>
+                      <>
+                        <Check size={13} /> Active
+                      </>
                     ) : (
                       'Activate'
                     )}
                   </button>
-                  <ChevronRight
-                    size={16}
-                    style={{
-                      color: 'var(--color-text-tertiary)',
-                      transform: isExpanded ? 'rotate(90deg)' : 'none',
-                      transition: 'transform 200ms ease',
-                      flexShrink: 0,
+                  <button
+                    type="button"
+                    aria-label={isExpanded ? `Collapse ${mode.name}` : `Expand ${mode.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpanded(isExpanded ? null : mode.id);
                     }}
-                  />
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      minWidth: 32,
+                      minHeight: 38,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      color: 'var(--color-text-tertiary)',
+                    }}
+                  >
+                    <ChevronRight
+                      size={16}
+                      style={{
+                        transform: isExpanded ? 'rotate(90deg)' : 'none',
+                        transition: 'transform 200ms ease',
+                      }}
+                    />
+                  </button>
                 </div>
               </div>
 
-              {/* Expanded actions */}
               {isExpanded && (
                 <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--color-border)' }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', marginBottom: 10 }}>
+                  <div
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: 'var(--color-text-tertiary)',
+                      marginBottom: 10,
+                    }}
+                  >
                     What this mode does
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -337,14 +353,10 @@ export default function SmartModesPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           );
         })}
       </div>
-
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-      `}</style>
     </div>
   );
 }

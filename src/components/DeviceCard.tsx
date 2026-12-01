@@ -1,31 +1,32 @@
 // ============================================================
-// DEVICE CARD — Premium with Glass ON state & Animations
+// DEVICE CARD — Premium Glass ON state, Spring Toggle & Long-Press Delete
 // ============================================================
 import { useState, useRef } from 'react';
+import { motion } from 'framer-motion';
 import {
   Lightbulb, Wind, Thermometer, Tv, Flame, Plug, Zap,
   MoreHorizontal, Calendar, AlertCircle, WifiOff, Clock,
-  Edit2, Trash2, X, AlertTriangle,
+  Edit2, Trash2,
 } from 'lucide-react';
 import type { Device } from '../models/types';
 import { useAppStore } from '../store/appStore';
 import { useBluetooth } from '../services/bluetooth/useBluetooth';
-import { showToast } from './ToastContainer';
+import { showToast } from '../hooks/useToast';
+import { MOTION_SPRINGS } from '../styles/motion';
 import DeviceModal from './DeviceModal';
 
 const ICON_MAP: Record<string, React.ElementType> = {
   Lightbulb, Wind, Thermometer, Tv, Flame, Plug, Zap,
 };
 
-/** Category → accent color pill */
 const CATEGORY_COLORS: Record<string, { bg: string; color: string }> = {
-  lighting:       { bg: 'var(--color-state-on-bg)',   color: 'var(--color-state-on)' },
-  fan:            { bg: 'var(--color-info-bg)',         color: 'var(--color-on-info)' },
-  climate:        { bg: 'var(--color-info-bg)',         color: 'var(--color-on-info)' },
-  entertainment:  { bg: 'var(--color-highlight-light)', color: 'var(--color-highlight)' },
-  'water-heating':{ bg: 'var(--color-warning-bg)',     color: 'var(--color-on-warning)' },
-  outlet:         { bg: 'var(--color-state-off-bg)',   color: 'var(--color-text-secondary)' },
-  other:          { bg: 'var(--color-accent-light)',   color: 'var(--color-accent)' },
+  lighting:        { bg: 'var(--color-state-on-bg)',   color: 'var(--color-state-on)' },
+  fan:             { bg: 'var(--color-info-bg)',         color: 'var(--color-on-info)' },
+  climate:         { bg: 'var(--color-info-bg)',         color: 'var(--color-on-info)' },
+  entertainment:   { bg: 'var(--color-highlight-light)', color: 'var(--color-highlight)' },
+  'water-heating': { bg: 'var(--color-warning-bg)',      color: 'var(--color-on-warning)' },
+  outlet:          { bg: 'var(--color-state-off-bg)',    color: 'var(--color-text-secondary)' },
+  other:           { bg: 'var(--color-accent-light)',    color: 'var(--color-accent)' },
 };
 
 interface Props {
@@ -39,7 +40,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
   const removeDevice = useAppStore((s) => s.removeDevice);
   const { sendDeviceCommand } = useBluetooth();
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [pressing, setPressing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isLongPressing, setIsLongPressing] = useState(false);
@@ -48,16 +48,18 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
   const room = rooms.find((r) => r.id === device.roomId);
   const Icon = ICON_MAP[device.icon] ?? Zap;
 
-  // Long press handler: only reveals the delete option upon sustained press on appliance name
   const handlePointerDownName = (e: React.PointerEvent) => {
-    // Only primary button / touch
     if (e.button !== 0) return;
     setIsLongPressing(true);
     longPressTimerRef.current = setTimeout(() => {
       setIsLongPressing(false);
       setDeleteConfirmOpen(true);
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(60); } catch (_) {}
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(60);
+        } catch {
+          // vibrate unsupported
+        }
       }
     }, 550);
   };
@@ -107,7 +109,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
     isUnconfigured ? 'unconfigured' : 'disconnected';
 
   const canControl = isSupported || (isDemo && preferences.demoMode);
-
   const catColors = CATEGORY_COLORS[device.category] ?? CATEGORY_COLORS.other;
 
   async function handleToggle() {
@@ -126,44 +127,25 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
     await sendDeviceCommand(device.id, targetAction, preferences.demoMode || !isSupported);
   }
 
-  function handlePress() { setPressing(true); }
-  function handleRelease() { setPressing(false); }
-
   return (
-    <article
+    <motion.article
       className={`device-card card-hover ${cardStateClass}${isOn ? ' glass-card' : ''}`}
       aria-label={`${device.name}: ${statusLabel}`}
+      whileTap={{ scale: 0.96 }}
+      transition={MOTION_SPRINGS.snappy}
       style={{
         position: 'relative',
         overflow: 'hidden',
-        transform: pressing ? 'scale(0.95)' : 'scale(1)',
-        transition: 'transform 150ms cubic-bezier(0.16,1,0.3,1), box-shadow var(--transition-base)',
       }}
-      onPointerDown={handlePress}
-      onPointerUp={handleRelease}
-      onPointerLeave={handleRelease}
     >
-      {/* Touch ripple layer */}
-      <span
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          borderRadius: 'inherit',
-          background: 'currentColor',
-          opacity: pressing ? 0.06 : 0,
-          transition: 'opacity 200ms',
-          pointerEvents: 'none',
-        }}
-      />
-
       {/* Header */}
       <div className="device-card-header">
-        {/* 40×40 Icon pill with category color */}
-        <div
+        <motion.div
+          animate={{ scale: isOn ? 1.06 : 1 }}
+          transition={MOTION_SPRINGS.snappy}
           style={{
-            width: 40,
-            height: 40,
+            width: 42,
+            height: 42,
             borderRadius: 'var(--radius-lg)',
             background: isOn ? catColors.bg : 'var(--color-state-off-bg)',
             color: isOn ? catColors.color : 'var(--color-text-tertiary)',
@@ -171,11 +153,12 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
+            boxShadow: isOn ? 'var(--color-accent-glow)' : 'none',
             transition: 'background var(--transition-base), color var(--transition-base)',
           }}
         >
-          <Icon size={22} aria-hidden="true" />
-        </div>
+          <Icon size={21} aria-hidden="true" />
+        </motion.div>
 
         <div
           style={{
@@ -196,12 +179,14 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
         >
           <p className="device-name truncate" style={{ margin: 0 }}>{device.name}</p>
           {showRoom && room && (
-            <p className="device-room" style={{ margin: 0 }}>{room.name}</p>
+            <p className="device-room truncate" style={{ margin: 0 }}>{room.name}</p>
           )}
         </div>
 
         <button
-          className="btn btn-ghost btn-icon sm"
+          type="button"
+          className="btn btn-ghost btn-icon"
+          style={{ minWidth: 44, minHeight: 44, margin: -6 }}
           onClick={(e) => { e.stopPropagation(); setOptionsOpen((o) => !o); }}
           aria-label={`More options for ${device.name}`}
           aria-expanded={optionsOpen}
@@ -210,7 +195,7 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
         </button>
       </div>
 
-      {/* State badge — pill with color-coded bg */}
+      {/* State badge */}
       <div className="flex items-center justify-between gap-2">
         <span className={`device-status-badge ${statusClass}`} role="status" aria-live="polite">
           {isPending && <Clock size={10} />}
@@ -220,21 +205,20 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
         </span>
 
         {device.scheduleIds.length > 0 && (
-          <span className="chip" title={`${device.scheduleIds.length} schedule(s)`}>
+          <span className="chip tabular-numbers" title={`${device.scheduleIds.length} schedule(s)`}>
             <Calendar size={10} />
             {device.scheduleIds.length}
           </span>
         )}
       </div>
 
-      {/* Error note */}
       {device.errorMessage && !isPending && (
         <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)', lineHeight: 1.4 }}>
           {device.errorMessage}
         </p>
       )}
 
-      {/* Control row */}
+      {/* Control row with accessible 44px tap switch */}
       <div className="flex items-center justify-between gap-3" style={{ marginTop: 'auto' }}>
         <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           {isDemo && (
@@ -249,21 +233,22 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
 
         <label
           className="toggle-switch"
-          aria-label={`${isOn ? 'Turn off' : 'Turn on'} ${device.name}`}
+          style={{ minWidth: 44, minHeight: 28, display: 'inline-flex', alignItems: 'center' }}
           onClick={(e) => e.stopPropagation()}
         >
           <input
             type="checkbox"
+            role="switch"
+            aria-label={`${isOn ? 'Turn off' : 'Turn on'} ${device.name}`}
             checked={isOn}
             onChange={handleToggle}
-            disabled={isPending || (!canControl)}
+            disabled={isPending || !canControl}
             aria-checked={isOn}
           />
           <span className="toggle-slider" />
         </label>
       </div>
 
-      {/* Options dropdown */}
       {optionsOpen && (
         <div
           style={{
@@ -280,8 +265,9 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
           }}
         >
           <button
+            type="button"
             className="btn btn-ghost"
-            style={{ width: '100%', justifyContent: 'flex-start', borderRadius: 0, padding: 'var(--space-3) var(--space-4)', gap: 8, fontSize: 13 }}
+            style={{ width: '100%', minHeight: 44, justifyContent: 'flex-start', borderRadius: 0, padding: 'var(--space-3) var(--space-4)', gap: 8, fontSize: 13 }}
             onClick={(e) => {
               e.stopPropagation();
               setOptionsOpen(false);
@@ -294,7 +280,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
         </div>
       )}
 
-      {/* Edit Device Modal */}
       {editOpen && (
         <DeviceModal
           isOpen={editOpen}
@@ -304,7 +289,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
         />
       )}
 
-      {/* Delete Confirmation Modal — STRICT REQUIREMENT: Only appears when long-pressing the appliance name */}
       {deleteConfirmOpen && (
         <div
           role="dialog"
@@ -320,7 +304,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
             alignItems: 'center',
             justifyContent: 'center',
             padding: '16px',
-            animation: 'fadeIn 0.2s ease',
           }}
           onClick={(e) => {
             e.stopPropagation();
@@ -375,7 +358,7 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => setDeleteConfirmOpen(false)}
-                style={{ borderRadius: 'var(--radius-full)', padding: '8px 18px', fontSize: 13 }}
+                style={{ borderRadius: 'var(--radius-full)', padding: '10px 18px', fontSize: 13, minHeight: 44 }}
               >
                 Cancel
               </button>
@@ -385,8 +368,9 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
                 onClick={handleDeleteDevice}
                 style={{
                   borderRadius: 'var(--radius-full)',
-                  padding: '8px 20px',
+                  padding: '10px 20px',
                   fontSize: 13,
+                  minHeight: 44,
                   background: '#ef4444',
                   borderColor: '#ef4444',
                   color: '#ffffff',
@@ -400,6 +384,6 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
           </div>
         </div>
       )}
-    </article>
+    </motion.article>
   );
 }

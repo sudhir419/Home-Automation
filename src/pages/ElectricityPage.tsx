@@ -3,17 +3,16 @@
 // Room-Wise & Device-Wise Analytics, Gantt Timeline & History
 // ============================================================
 import { useState, useMemo } from 'react';
+import { motion } from 'framer-motion';
 import {
   Zap, Clock, DollarSign, Activity, ChevronDown, ChevronUp,
   BarChart3, PieChart, AlertTriangle, Layers, Lightbulb,
-  Wind, Thermometer, Tv, Flame, Plug, CheckCircle2,
-  Calendar, Info, RefreshCw, X, SlidersHorizontal, TrendingUp,
+  Wind, Thermometer, Tv, Flame, Plug, X, TrendingUp,
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
+import { AnimatedNumber } from '../components/motion/MotionPrimitives';
 import {
   TimeFilter,
-  DeviceConsumptionSummary,
-  RoomConsumptionSummary,
   generateHistoricalSessions,
   getDateIntervalForFilter,
   summarizeRooms,
@@ -21,15 +20,13 @@ import {
   getDailyTimelinePoints,
   getCategoryBreakdown,
   ELECTRICITY_TARIFF_PER_KWH,
-  getDeviceWatts,
 } from '../services/electricity/electricityService';
-import type { Device, DeviceCategory } from '../models/types';
+import type { DeviceCategory } from '../models/types';
 import { format } from 'date-fns';
 
 export default function ElectricityPage() {
   const devices = useAppStore((s) => s.devices);
   const rooms = useAppStore((s) => s.rooms);
-  const preferences = useAppStore((s) => s.preferences);
 
   // Filter states
   const [filter, setFilter] = useState<TimeFilter>('today');
@@ -239,22 +236,14 @@ export default function ElectricityPage() {
       </div>
 
       {/* --- Stat Cards (2×2 Grid on Mobile, 4 Columns on Desktop) --- */}
-      <div
-        className="electricity-stats-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: '10px',
-          marginBottom: 'var(--space-6)',
-        }}
-      >
+      <div className="electricity-stats-grid" style={{ marginBottom: 'var(--space-6)' }}>
         {/* Total Energy Consumed */}
         <div className="stat-card">
           <div className="stat-card-icon" style={{ background: 'var(--color-accent-light)', color: 'var(--color-accent)' }}>
             <Zap size={20} aria-hidden="true" />
           </div>
-          <div className="stat-card-value">
-            {totalHouseKWh} <span style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>kWh</span>
+          <div className="stat-card-value tabular-numbers">
+            <AnimatedNumber value={totalHouseKWh} decimals={2} /> <span style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>kWh</span>
           </div>
           <div className="stat-card-label">Total Consumption ({filter.toUpperCase()})</div>
         </div>
@@ -270,8 +259,8 @@ export default function ElectricityPage() {
           >
             <Activity size={20} aria-hidden="true" />
           </div>
-          <div className="stat-card-value">
-            {totalHouseWatts} <span style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>W</span>
+          <div className="stat-card-value tabular-numbers">
+            <AnimatedNumber value={totalHouseWatts} /> <span style={{ fontSize: 'var(--text-sm)', fontWeight: 400 }}>W</span>
           </div>
           <div className="stat-card-label">Live Active Load ({activeDevicesCount} devices ON)</div>
         </div>
@@ -281,8 +270,8 @@ export default function ElectricityPage() {
           <div className="stat-card-icon" style={{ background: 'var(--color-highlight-light)', color: 'var(--color-highlight)' }}>
             <DollarSign size={20} aria-hidden="true" />
           </div>
-          <div className="stat-card-value">
-            ₹{(totalHouseKWh * ELECTRICITY_TARIFF_PER_KWH).toFixed(2)}
+          <div className="stat-card-value tabular-numbers">
+            <AnimatedNumber value={totalHouseKWh * ELECTRICITY_TARIFF_PER_KWH} decimals={2} prefix="₹" />
           </div>
           <div className="stat-card-label">Estimated Bill Impact</div>
         </div>
@@ -323,14 +312,17 @@ export default function ElectricityPage() {
             </p>
           </div>
 
-          {/* Graph Sub-Tabs */}
+          {/* Graph Sub-Tabs (Wrap cleanly on narrow 360px mobile viewports) */}
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
+              gap: 4,
               background: 'var(--color-bg-alt)',
-              padding: 3,
+              padding: 4,
               borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border-subtle)',
+              maxWidth: '100%',
             }}
           >
             <button
@@ -547,43 +539,54 @@ export default function ElectricityPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              {roomSummaries.map((room) => {
+              {roomSummaries.map((room, idx) => {
                 const isTop = room.roomId === topConsumingRoom?.roomId;
                 return (
                   <div
                     key={room.roomId}
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: '150px 1fr 140px',
-                      alignItems: 'center',
-                      gap: 'var(--space-3)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--color-bg-alt)',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
-                        {room.roomName}
-                      </span>
-                      {isTop && (
-                        <span
-                          style={{
-                            fontSize: '9px',
-                            padding: '2px 6px',
-                            borderRadius: 'var(--radius-full)',
-                            background: 'var(--color-accent-light)',
-                            color: 'var(--color-accent)',
-                            fontWeight: 700,
-                          }}
-                        >
-                          PEAK
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                        <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
+                          {room.roomName}
                         </span>
-                      )}
+                        {isTop && (
+                          <span
+                            style={{
+                              fontSize: '9px',
+                              padding: '2px 6px',
+                              borderRadius: 'var(--radius-full)',
+                              background: 'var(--color-accent-light)',
+                              color: 'var(--color-accent)',
+                              fontWeight: 700,
+                            }}
+                          >
+                            PEAK
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="tabular-numbers" style={{ textAlign: 'right', fontSize: 'var(--text-xs)' }}>
+                        <strong>{room.totalKWh} kWh</strong>
+                        <span style={{ color: 'var(--color-text-tertiary)', marginLeft: 6 }}>
+                          (₹{(room.totalKWh * ELECTRICITY_TARIFF_PER_KWH).toFixed(1)})
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Progress Bar */}
+                    {/* GPU ScaleX Progress Bar */}
                     <div
                       style={{
-                        height: 22,
-                        background: 'var(--color-bg-alt)',
+                        height: 20,
+                        background: 'var(--color-surface)',
                         borderRadius: 'var(--radius-full)',
                         overflow: 'hidden',
                         position: 'relative',
@@ -591,32 +594,29 @@ export default function ElectricityPage() {
                         alignItems: 'center',
                       }}
                     >
-                      <div
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: Math.max(0.03, room.percentageOfTotal / 100) }}
+                        transition={{ duration: 0.45, delay: idx * 0.04, ease: [0.2, 0, 0, 1] }}
                         style={{
                           height: '100%',
-                          width: `${Math.max(2, room.percentageOfTotal)}%`,
+                          width: '100%',
+                          transformOrigin: 'left center',
                           background: isTop ? 'var(--color-accent)' : 'var(--color-highlight)',
                           borderRadius: 'var(--radius-full)',
-                          transition: 'width 0.4s ease',
                         }}
                       />
                       <span
+                        className="tabular-numbers"
                         style={{
                           position: 'absolute',
                           left: 10,
                           fontSize: '11px',
                           fontWeight: 700,
-                          color: room.percentageOfTotal > 15 ? '#FFFFFF' : 'var(--color-text-primary)',
+                          color: room.percentageOfTotal > 18 ? '#FFFFFF' : 'var(--color-text-primary)',
                         }}
                       >
                         {room.percentageOfTotal}%
-                      </span>
-                    </div>
-
-                    <div style={{ textAlign: 'right', fontSize: 'var(--text-xs)' }}>
-                      <strong>{room.totalKWh} kWh</strong>
-                      <span style={{ color: 'var(--color-text-tertiary)', marginLeft: 6 }}>
-                        (₹{(room.totalKWh * ELECTRICITY_TARIFF_PER_KWH).toFixed(1)})
                       </span>
                     </div>
                   </div>
@@ -743,18 +743,20 @@ export default function ElectricityPage() {
                 borderLeft: room.activeDeviceCount > 0 ? '4px solid var(--color-accent)' : '1px solid var(--color-border)',
               }}
             >
-              {/* Room Card Header */}
+              {/* Room Card Header (Responsive wrap for 360px-430px viewports) */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
                   cursor: 'pointer',
                   userSelect: 'none',
                 }}
                 onClick={() => toggleRoomExpand(room.roomId)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
                   <div
                     style={{
                       width: 44,
@@ -765,15 +767,17 @@ export default function ElectricityPage() {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      flexShrink: 0,
                     }}
                   >
                     <Layers size={22} />
                   </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <h4 style={{ margin: 0, fontSize: 'var(--text-lg)' }}>{room.roomName}</h4>
                       {room.activeDeviceCount > 0 && (
                         <span
+                          className="tabular-numbers"
                           style={{
                             fontSize: '10px',
                             padding: '2px 8px',
@@ -788,14 +792,14 @@ export default function ElectricityPage() {
                       )}
                     </div>
                     <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-tertiary)' }}>
-                      {room.deviceCount} configured devices &middot; Top consumer: <strong>{room.topConsumingDeviceName}</strong>
+                      {room.deviceCount} devices &middot; Top: <strong>{room.topConsumingDeviceName}</strong>
                     </p>
                   </div>
                 </div>
 
                 {/* Right side stats & toggle */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
-                  <div style={{ textAlign: 'right' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginLeft: 'auto' }}>
+                  <div className="tabular-numbers" style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--color-text-primary)' }}>
                       {room.totalKWh} <span style={{ fontSize: 'var(--text-xs)', fontWeight: 400 }}>kWh</span>
                     </div>
@@ -805,7 +809,9 @@ export default function ElectricityPage() {
                   </div>
 
                   <button
+                    type="button"
                     className="btn btn-ghost btn-icon"
+                    style={{ minWidth: 44, minHeight: 44 }}
                     aria-label={isExpanded ? 'Collapse room' : 'Expand room'}
                   >
                     {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -813,7 +819,7 @@ export default function ElectricityPage() {
                 </div>
               </div>
 
-              {/* Collapsible Appliance List & Detailed Monitoring */}
+              {/* Collapsible Appliance List & Detailed Monitoring (Mobile Responsive Grid) */}
               {isExpanded && (
                 <div style={{ marginTop: 'var(--space-5)', borderTop: '1px solid var(--color-border-subtle)', paddingTop: 'var(--space-4)' }}>
                   {room.deviceSummaries.length === 0 ? (
@@ -827,9 +833,9 @@ export default function ElectricityPage() {
                           key={dev.deviceId}
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: 'minmax(220px, 2fr) 1fr 1fr 1fr 130px',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
                             alignItems: 'center',
-                            padding: '12px 16px',
+                            padding: '12px 14px',
                             borderRadius: 'var(--radius-lg)',
                             background: dev.isCurrentlyOn ? 'var(--color-state-on-bg)' : 'var(--color-bg-alt)',
                             border: dev.isCurrentlyOn ? '1px solid var(--color-accent)' : '1px solid var(--color-border-subtle)',
@@ -1003,7 +1009,7 @@ export default function ElectricityPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
                 gap: 'var(--space-3)',
                 marginBottom: 'var(--space-6)',
               }}
@@ -1044,7 +1050,7 @@ export default function ElectricityPage() {
                   DAILY OPERATING INTERVAL TIMELINE (00:00 - 24:00)
                 </span>
                 <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-                  Green blocks = Device was switched ON
+                  Highlighted blocks = Device was switched ON
                 </span>
               </div>
 
@@ -1123,6 +1129,7 @@ export default function ElectricityPage() {
                 style={{
                   maxHeight: 280,
                   overflowY: 'auto',
+                  overflowX: 'auto',
                   border: '1px solid var(--color-border-subtle)',
                   borderRadius: 'var(--radius-md)',
                 }}

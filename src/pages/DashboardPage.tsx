@@ -1,22 +1,23 @@
 // ============================================================
 // SPATIAL SMART-HOME FLAGSHIP DASHBOARD
-// Ultra-Premium Spatial Bento Grid · Apple HomeKit & Tesla/Rivian Grade
-// 5 Choreographed Modes, Rotary Dial, Touch Dimmer & Live Telemetry
+// Priority #4: Quick Actions above Dashboard Statistics
+// Priority #5: 2x2 Dashboard Statistics Grid
+// Plus 5 Choreographed Modes, Rotary Dial, Touch Dimmer & Live Telemetry
 // ============================================================
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Zap, Wifi, WifiOff, Calendar, Lightbulb, ArrowRight,
   Bluetooth, Clock, AlertTriangle, Power, Sliders, Bell, Plus,
-  ShieldCheck, Thermometer,
+  Thermometer,
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import { useBluetooth } from '../services/bluetooth/useBluetooth';
 import DeviceCard from '../components/DeviceCard';
 import DeviceModal from '../components/DeviceModal';
-import { showToast } from '../components/ToastContainer';
+import { showToast } from '../hooks/useToast';
 import { format } from 'date-fns';
+import { AnimatedNumber, StaggerList, StaggerItem } from '../components/motion/MotionPrimitives';
 
 // Spatial Motion Architecture Components
 import { SpatialModeId, SPATIAL_MODES } from '../styles/modes';
@@ -38,7 +39,9 @@ export default function DashboardPage() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [activeMode, setActiveMode] = useState<SpatialModeId>(
-    (preferences.activeMode as SpatialModeId) || 'morning'
+    (preferences.activeMode as SpatialModeId) && SPATIAL_MODES[preferences.activeMode as SpatialModeId]
+      ? (preferences.activeMode as SpatialModeId)
+      : 'morning'
   );
   const [selectedRoom, setSelectedRoom] = useState<string>('all');
 
@@ -56,17 +59,14 @@ export default function DashboardPage() {
     return { total, onCount, supported, upcoming };
   }, [devices, schedules]);
 
-  // Lighting devices for spatial touch dimmer cards
   const lightingDevices = useMemo(() => {
     return devices.filter((d) => d.category === 'lighting');
   }, [devices]);
 
-  // Quick-access supported light devices
   const supportedLights = useMemo(() => {
     return devices.filter((d) => d.category === 'lighting' && d.support === 'supported');
   }, [devices]);
 
-  // Devices filtered by selected room for overview
   const displayedDevices = useMemo(() => {
     if (selectedRoom === 'all') return devices;
     return devices.filter((d) => d.roomId === selectedRoom);
@@ -88,14 +88,12 @@ export default function DashboardPage() {
     showToast(`Turned ${state.toUpperCase()} all ${lights.length} lights`, state === 'on' ? 'success' : 'info');
   }
 
-  // Handle mode selection transition with device states & temperature
   const handleSelectMode = (modeId: SpatialModeId) => {
     setActiveMode(modeId);
     setPreference('activeMode', modeId);
     const config = SPATIAL_MODES[modeId];
     setTargetTemp(config.temperature);
 
-    // Apply mode-specific device presets
     Object.entries(config.targetDeviceStates).forEach(([devId, state]) => {
       if (state === 'on') setDeviceState(devId, 'on');
       else if (state === 'off') setDeviceState(devId, 'off');
@@ -106,89 +104,84 @@ export default function DashboardPage() {
 
   return (
     <div style={{ position: 'relative', width: '100%', minHeight: '100%' }}>
-      {/* ── GPU-Composited Ambient Mesh Canvas (Pro-Tip verified) ── */}
+      {/* GPU-Composited Ambient Mesh Canvas */}
       <SpatialAmbientMesh activeMode={activeMode} />
 
-      {/* Main Content Layer */}
       <div style={{ position: 'relative', zIndex: 10 }}>
-        {/* Demo banner */}
         {preferences.demoMode && (
           <div className="demo-banner" role="note" aria-label="Demo mode active">
-            <AlertTriangle size={16} aria-hidden="true" />
+            <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
             <span>
               <strong>DEMO MODE</strong> — Device controls are simulated. No real hardware is connected.
             </span>
-            <Link to="/settings" style={{ marginLeft: 'auto', color: 'inherit', textDecoration: 'underline', fontSize: 'var(--text-xs)' }}>
+            <Link to="/settings" style={{ marginLeft: 'auto', color: 'inherit', textDecoration: 'underline', fontSize: 'var(--text-xs)', flexShrink: 0 }}>
               Settings
             </Link>
           </div>
         )}
 
-        {/* ── Spatial Hero & Live Status Bar ── */}
+        {/* Spatial Hero & Live Status Bar */}
         <div
           className="glass-card"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '18px 24px',
-            marginBottom: '18px',
-            borderRadius: '24px',
-            background: 'rgba(255, 255, 255, 0.035)',
-            backdropFilter: 'blur(28px) saturate(190%)',
-            WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            boxShadow: '0 12px 36px rgba(0,0,0,0.45)',
+            padding: '16px 20px',
+            marginBottom: '16px',
+            borderRadius: '22px',
+            background: 'rgba(13, 18, 30, 0.72)',
+            backdropFilter: 'blur(24px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+            border: '1px solid rgba(255, 255, 255, 0.09)',
+            boxShadow: '0 12px 36px rgba(0,0,0,0.4)',
             flexWrap: 'wrap',
             gap: 12,
           }}
         >
           <div>
-            <p style={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.5)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono-numbers)' }}>
+            <p className="tabular-numbers" style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.55)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               {greeting}
             </p>
-            <h2 style={{ margin: 0, lineHeight: 1.15, fontSize: '24px', fontFamily: 'var(--font-spatial-heading, "Plus Jakarta Sans", sans-serif)', fontWeight: 800 }}>
-              Spatial Residence
+            <h2 style={{ margin: 0, lineHeight: 1.15, fontSize: '22px', fontFamily: 'var(--font-spatial-heading)', fontWeight: 800, color: '#F8FAFC' }}>
+              Your Smart Residence
             </h2>
-            <p style={{ fontSize: '13px', marginTop: 2, color: 'rgba(255, 255, 255, 0.65)', margin: 0 }}>
+            <p style={{ fontSize: '12px', marginTop: 2, color: 'rgba(255, 255, 255, 0.65)', margin: 0 }}>
               {format(now, 'EEEE, d MMMM · hh:mm a')}
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {/* Live Mode Tag */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                padding: '6px 14px',
+                padding: '6px 12px',
                 borderRadius: '9999px',
                 background: currentModeConfig.badgeBg,
                 border: `1px solid ${currentModeConfig.primaryColor}55`,
                 color: currentModeConfig.primaryColor,
                 fontSize: '12px',
                 fontWeight: 700,
-                fontFamily: 'var(--font-spatial-heading, "Plus Jakarta Sans", sans-serif)',
               }}
             >
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: currentModeConfig.primaryColor }} />
               <span>{currentModeConfig.name} Mode</span>
             </div>
 
-            {/* Bluetooth State Badge */}
             <div
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                padding: '6px 14px',
+                padding: '6px 12px',
                 borderRadius: '9999px',
-                background: isConnected ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                color: isConnected ? '#60A5FA' : 'rgba(255, 255, 255, 0.55)',
+                background: isConnected ? 'rgba(59, 130, 246, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+                color: isConnected ? '#60A5FA' : 'rgba(255, 255, 255, 0.65)',
                 fontSize: '12px',
                 fontWeight: 600,
-                border: isConnected ? '1px solid rgba(59, 130, 246, 0.35)' : '1px solid rgba(255, 255, 255, 0.08)',
+                border: isConnected ? '1px solid rgba(59, 130, 246, 0.35)' : '1px solid rgba(255, 255, 255, 0.09)',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -198,31 +191,206 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* ── 5 Choreographed Home Modes Dock ── */}
-        <div style={{ marginBottom: 24 }}>
+        {/* 5 Choreographed Home Modes Dock */}
+        <div style={{ marginBottom: 20 }}>
           <SpatialModeDock activeMode={activeMode} onSelectMode={handleSelectMode} />
         </div>
 
-        {/* ── Spatial Bento Grid (Thermostat Rotary Dial & Full-Card Dimmer Lights) ── */}
+        {/* PRIORITY #4: Quick Actions Row ABOVE Dashboard Statistics */}
+        <div className="section-header" style={{ marginBottom: 'var(--space-2)' }}>
+          <h3 style={{ fontFamily: 'var(--font-spatial-heading)' }}>Quick Actions</h3>
+        </div>
+        <div
+          className="mobile-quick-actions quick-actions-scroll"
+          style={{
+            display: 'flex',
+            gap: 'var(--space-2)',
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            paddingBottom: 'var(--space-1)',
+            marginBottom: 'var(--space-5)',
+          }}
+        >
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', borderColor: '#3B82F6', color: '#60A5FA' }}
+            onClick={() => setAddModalOpen(true)}
+          >
+            <Plus size={15} /> Add a Device
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', borderColor: '#3B82F6', color: '#60A5FA' }}
+            onClick={() => handleAllLights('on')}
+          >
+            <Power size={15} /> All Lights ON
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+            onClick={() => handleAllLights('off')}
+          >
+            <Power size={15} /> All Lights OFF
+          </button>
+
+          {!isConnected ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+              onClick={handleConnectScan}
+              disabled={bluetooth.status === 'connecting' || bluetooth.status === 'scanning'}
+            >
+              <Bluetooth size={16} />
+              {bluetooth.status === 'connecting' ? 'Connecting…' :
+               bluetooth.status === 'scanning' ? 'Scanning…' : 'Connect BT'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+              onClick={disconnect}
+            >
+              <WifiOff size={16} />
+              Disconnect
+            </button>
+          )}
+
+          <Link
+            to="/smart-modes"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            <Sliders size={16} />
+            Smart Modes
+          </Link>
+
+          <Link
+            to="/notifications"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            <Bell size={16} />
+            Notifications
+          </Link>
+
+          <Link
+            to="/devices"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            <Zap size={16} />
+            All Devices
+          </Link>
+
+          <Link
+            to="/schedules"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            <Calendar size={16} />
+            Schedules
+          </Link>
+
+          <Link
+            to="/rooms"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            Rooms
+          </Link>
+
+          <Link
+            to="/bluetooth"
+            className="btn btn-secondary"
+            style={{ flexShrink: 0, minHeight: 44, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
+          >
+            <Bluetooth size={16} />
+            Bluetooth
+          </Link>
+        </div>
+
+        {/* PRIORITY #5: 2x2 Dashboard Telemetry Statistics Grid with AnimatedNumber */}
+        <StaggerList
+          className="mobile-dashboard-stats"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: 'var(--space-3)',
+            marginBottom: 'var(--space-5)',
+          }}
+        >
+          <StaggerItem className="stat-card glass-card">
+            <div className="stat-card-icon" style={{ background: 'var(--color-accent-light)', color: 'var(--color-accent)' }}>
+              <Zap size={20} aria-hidden="true" />
+            </div>
+            <div className="stat-card-value tabular-numbers">
+              <AnimatedNumber value={stats.total} />
+            </div>
+            <div className="stat-card-label">Configured Devices</div>
+          </StaggerItem>
+
+          <StaggerItem className="stat-card glass-card">
+            <div className="stat-card-icon" style={{ background: 'var(--color-state-on-bg)', color: 'var(--color-state-on)' }}>
+              <Lightbulb size={20} aria-hidden="true" />
+            </div>
+            <div className="stat-card-value tabular-numbers">
+              <AnimatedNumber value={stats.onCount} />
+            </div>
+            <div className="stat-card-label">Devices ON</div>
+          </StaggerItem>
+
+          <StaggerItem className="stat-card glass-card">
+            <div
+              className="stat-card-icon"
+              style={{
+                background: isConnected ? 'var(--color-success-bg)' : 'var(--color-state-off-bg)',
+                color: isConnected ? 'var(--color-on-success)' : 'var(--color-text-tertiary)',
+              }}
+            >
+              {isConnected ? <Wifi size={20} aria-hidden="true" /> : <WifiOff size={20} aria-hidden="true" />}
+            </div>
+            <div className="stat-card-value" style={{ fontSize: 'var(--text-xl)' }}>
+              {bluetooth.status === 'connected' ? 'Online' : 'Offline'}
+            </div>
+            <div className="stat-card-label">BT Status</div>
+          </StaggerItem>
+
+          <StaggerItem className="stat-card glass-card">
+            <div className="stat-card-icon" style={{ background: 'var(--color-info-bg)', color: 'var(--color-on-info)' }}>
+              <Calendar size={20} aria-hidden="true" />
+            </div>
+            <div className="stat-card-value tabular-numbers">
+              <AnimatedNumber value={stats.upcoming} />
+            </div>
+            <div className="stat-card-label">Active Schedules</div>
+          </StaggerItem>
+        </StaggerList>
+
+        {/* Spatial Bento Grid (Thermostat Rotary Dial & Full-Card Touch Dimmers) */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
             gap: 16,
             marginBottom: 24,
           }}
         >
-          {/* Bento Cell 1: Interactive Rotary Thermostat Dial */}
           <div
             className="glass-card"
             style={{
               borderRadius: '24px',
               padding: '20px',
-              background: 'rgba(255, 255, 255, 0.035)',
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              boxShadow: '0 16px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.1)',
+              background: 'rgba(13, 18, 30, 0.72)',
+              backdropFilter: 'blur(24px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+              border: '1px solid rgba(255, 255, 255, 0.09)',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -237,9 +405,9 @@ export default function DashboardPage() {
                 </h4>
               </div>
               <span
+                className="tabular-numbers"
                 style={{
                   fontSize: '11px',
-                  fontFamily: 'var(--font-mono-numbers)',
                   color: currentModeConfig.primaryColor,
                   fontWeight: 700,
                   letterSpacing: '0.04em',
@@ -257,22 +425,15 @@ export default function DashboardPage() {
             />
           </div>
 
-          {/* Bento Cell 2: Full-Card Touch Dimmer Lights */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Lightbulb size={16} style={{ color: currentModeConfig.primaryColor }} />
                 <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#FFFFFF', fontFamily: 'var(--font-spatial-heading)' }}>
                   Tactile Light Dimmers
                 </h4>
               </div>
-              <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.45)' }}>
+              <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.5)' }}>
                 Slide to dim · Hold name to delete
               </span>
             </div>
@@ -291,7 +452,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* ── Bento Row 2: Floorplan Room Switcher & Live kW Sparkline Telemetry ── */}
+        {/* Floorplan Room Switcher & Live kW Sparkline Telemetry */}
         <div style={{ marginBottom: 24 }}>
           <SpatialTelemetryHub
             selectedRoom={selectedRoom}
@@ -300,177 +461,7 @@ export default function DashboardPage() {
           />
         </div>
 
-        {/* ── Quick Actions Row ── */}
-        <div className="section-header" style={{ marginBottom: 'var(--space-2)' }}>
-          <h3 style={{ fontFamily: 'var(--font-spatial-heading)' }}>Quick Actions</h3>
-        </div>
-        <div
-          className="mobile-quick-actions"
-          style={{
-            display: 'flex',
-            gap: 'var(--space-2)',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            WebkitOverflowScrolling: 'touch' as React.CSSProperties['WebkitOverflowScrolling'],
-            paddingBottom: 'var(--space-1)',
-            marginBottom: 'var(--space-5)',
-          }}
-        >
-          <style>{`.quick-actions-scroll::-webkit-scrollbar{display:none}`}</style>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', borderColor: '#3B82F6', color: '#3B82F6' }}
-            onClick={() => setAddModalOpen(true)}
-          >
-            <Plus size={15} /> Add a Device
-          </button>
-
-          {/* Master Light Controls */}
-          <button
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', borderColor: '#3B82F6', color: '#3B82F6' }}
-            onClick={() => handleAllLights('on')}
-          >
-            <Power size={15} /> All Lights ON
-          </button>
-          <button
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-            onClick={() => handleAllLights('off')}
-          >
-            <Power size={15} /> All Lights OFF
-          </button>
-
-          {!isConnected ? (
-            <button
-              className="btn btn-primary"
-              style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-              onClick={handleConnectScan}
-              disabled={bluetooth.status === 'connecting' || bluetooth.status === 'scanning'}
-            >
-              <Bluetooth size={16} />
-              {bluetooth.status === 'connecting' ? 'Connecting…' :
-               bluetooth.status === 'scanning' ? 'Scanning…' : 'Connect BT'}
-            </button>
-          ) : (
-            <button
-              className="btn btn-secondary"
-              style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-              onClick={disconnect}
-            >
-              <WifiOff size={16} />
-              Disconnect
-            </button>
-          )}
-
-          <Link
-            to="/smart-modes"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            <Sliders size={16} />
-            Smart Modes
-          </Link>
-
-          <Link
-            to="/notifications"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            <Bell size={16} />
-            Notifications
-          </Link>
-
-          <Link
-            to="/devices"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            <Zap size={16} />
-            All Devices
-          </Link>
-
-          <Link
-            to="/schedules"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            <Calendar size={16} />
-            Schedules
-          </Link>
-
-          <Link
-            to="/rooms"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            Rooms
-          </Link>
-
-          <Link
-            to="/bluetooth"
-            className="btn btn-secondary"
-            style={{ flexShrink: 0, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}
-          >
-            <Bluetooth size={16} />
-            Bluetooth
-          </Link>
-        </div>
-
-        {/* ── 2×2 Dashboard Telemetry Statistics Grid ── */}
-        <div
-          className="mobile-dashboard-stats"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: 'var(--space-3)',
-            marginBottom: 'var(--space-5)',
-          }}
-        >
-          <div className="stat-card glass-card">
-            <div className="stat-card-icon" style={{ background: 'var(--color-accent-light)', color: 'var(--color-accent)' }}>
-              <Zap size={20} aria-hidden="true" />
-            </div>
-            <div className="stat-card-value tabular-numbers">{stats.total}</div>
-            <div className="stat-card-label">Configured Devices</div>
-          </div>
-
-          <div className="stat-card glass-card">
-            <div className="stat-card-icon" style={{ background: 'var(--color-state-on-bg)', color: 'var(--color-state-on)' }}>
-              <Lightbulb size={20} aria-hidden="true" />
-            </div>
-            <div className="stat-card-value tabular-numbers">{stats.onCount}</div>
-            <div className="stat-card-label">Devices ON</div>
-          </div>
-
-          <div className="stat-card glass-card">
-            <div
-              className="stat-card-icon"
-              style={{
-                background: isConnected ? 'var(--color-success-bg)' : 'var(--color-state-off-bg)',
-                color: isConnected ? 'var(--color-on-success)' : 'var(--color-text-tertiary)',
-              }}
-            >
-              {isConnected ? <Wifi size={20} aria-hidden="true" /> : <WifiOff size={20} aria-hidden="true" />}
-            </div>
-            <div className="stat-card-value" style={{ fontSize: 'var(--text-xl)' }}>
-              {bluetooth.status === 'connected' ? 'Online' : 'Offline'}
-            </div>
-            <div className="stat-card-label">BT Status</div>
-          </div>
-
-          <div className="stat-card glass-card">
-            <div className="stat-card-icon" style={{ background: 'var(--color-info-bg)', color: 'var(--color-on-info)' }}>
-              <Calendar size={20} aria-hidden="true" />
-            </div>
-            <div className="stat-card-value tabular-numbers">{stats.upcoming}</div>
-            <div className="stat-card-label">Active Schedules</div>
-          </div>
-        </div>
-
-        {/* ── Supported HW device section ── */}
+        {/* Hardware Confirmed Outputs */}
         {supportedLights.length > 0 && (
           <>
             <div className="section-divider">
@@ -486,12 +477,12 @@ export default function DashboardPage() {
           </>
         )}
 
-        {/* ── Device Overview Grid ── */}
+        {/* Device Overview Grid */}
         <div className="section-header" style={{ marginBottom: 'var(--space-3)' }}>
           <h3 style={{ fontFamily: 'var(--font-spatial-heading)' }}>
             {selectedRoom === 'all' ? 'All Devices' : `${rooms.find((r) => r.id === selectedRoom)?.name} Devices`}
           </h3>
-          <Link to="/devices" className="btn btn-ghost btn-sm" style={{ gap: 'var(--space-1)' }}>
+          <Link to="/devices" className="btn btn-ghost btn-sm" style={{ gap: 'var(--space-1)', minHeight: 40 }}>
             View All <ArrowRight size={14} />
           </Link>
         </div>
@@ -509,12 +500,12 @@ export default function DashboardPage() {
           ))}
         </div>
 
-        {/* ── Upcoming Schedules — Minimal Glass List ── */}
+        {/* Upcoming Schedules */}
         {schedules.length > 0 && (
           <>
             <div className="section-header" style={{ marginBottom: 'var(--space-3)' }}>
               <h3 style={{ fontFamily: 'var(--font-spatial-heading)' }}>Upcoming Schedules</h3>
-              <Link to="/schedules" className="btn btn-ghost btn-sm">
+              <Link to="/schedules" className="btn btn-ghost btn-sm" style={{ minHeight: 40 }}>
                 View All <ArrowRight size={14} />
               </Link>
             </div>
@@ -526,7 +517,7 @@ export default function DashboardPage() {
                 className="alert info"
                 style={{ margin: 'var(--space-3) var(--space-4) 0', fontSize: 'var(--text-xs)', borderRadius: 'var(--radius-md)' }}
               >
-                <Clock size={14} />
+                <Clock size={14} style={{ flexShrink: 0 }} />
                 Schedules run only while this app is open.
               </div>
               {schedules.filter((s) => s.enabled).slice(0, 3).map((sched, idx, arr) => {
@@ -546,7 +537,7 @@ export default function DashboardPage() {
                     }}
                   >
                     <div style={{ textAlign: 'center', minWidth: 44 }}>
-                      <div style={{ fontWeight: 700, fontSize: 'var(--text-base)', fontFamily: 'var(--font-mono-numbers)', color: 'var(--color-text-primary)', lineHeight: 1 }}>
+                      <div className="tabular-numbers" style={{ fontWeight: 700, fontSize: 'var(--text-base)', color: 'var(--color-text-primary)', lineHeight: 1 }}>
                         {String(h12).padStart(2, '0')}:{String(m).padStart(2, '0')}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', fontWeight: 600 }}>{period}</div>
@@ -570,7 +561,6 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Add a Device Modal */}
       <DeviceModal
         isOpen={addModalOpen}
         onClose={() => setAddModalOpen(false)}

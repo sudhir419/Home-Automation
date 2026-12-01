@@ -1,28 +1,28 @@
 // ============================================================
 // SPATIAL FULL-CARD TOUCH DIMMER LIGHT
-// Tactile horizontal fill slider with luminous Kelvin/RGB glow
-// Inspired by Bang & Olufsen Touch-to-Slide hardware & Apple Home
+// GPU-composited horizontal slider (scaleX transform), haptic ticks,
+// Kelvin luminous glow, and strictly long-press appliance delete
 // ============================================================
 import React, { useState, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Lightbulb, Power, SunMedium, Flame, Sparkles } from 'lucide-react';
+import { Lightbulb, SunMedium } from 'lucide-react';
 import type { Device } from '../../models/types';
 import { useBluetooth } from '../../services/bluetooth/useBluetooth';
 import { useAppStore } from '../../store/appStore';
-import { showToast } from '../ToastContainer';
+import { showToast } from '../../hooks/useToast';
+import { MOTION_SPRINGS } from '../../styles/motion';
 import DeviceModal from '../DeviceModal';
 
 interface Props {
   device: Device;
   roomName?: string;
   initialBrightness?: number;
-  kelvin?: number; // 2700 (warm) to 6500 (cool daylight)
+  kelvin?: number;
 }
 
 function kelvinToRgb(k: number) {
-  // Approximate Kelvin color temperature to warm/cool glow
-  if (k <= 3000) return { hex: '#F59E0B', glow: 'rgba(245, 158, 11, 0.45)', label: 'Warm Amber 2700K' };
-  if (k <= 4500) return { hex: '#FDE047', glow: 'rgba(253, 224, 71, 0.38)', label: 'Neutral Warm 3800K' };
+  if (k <= 3000) return { hex: '#F59E0B', glow: 'rgba(245, 158, 11, 0.42)', label: 'Warm Amber 2700K' };
+  if (k <= 4500) return { hex: '#FDE047', glow: 'rgba(253, 224, 71, 0.36)', label: 'Neutral Warm 3800K' };
   return { hex: '#38BDF8', glow: 'rgba(56, 189, 248, 0.38)', label: 'Daylight Crisp 6000K' };
 }
 
@@ -38,6 +38,7 @@ export function SpatialDimmerCard({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isLongPressing, setIsLongPressing] = useState(false);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastStepRef = useRef<number>(Math.round(initialBrightness / 10));
 
   const cardRef = useRef<HTMLDivElement>(null);
   const { sendDeviceCommand } = useBluetooth();
@@ -47,27 +48,41 @@ export function SpatialDimmerCard({
 
   const isOn = brightness > 0 && device.confirmedState === 'on';
   const colorSpec = kelvinToRgb(kelvin);
+  const fillScale = (isOn ? brightness : 0) / 100;
 
-  // Drag interaction to adjust brightness %
-  const updateBrightnessFromPointer = useCallback((clientX: number) => {
-    if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const ratio = Math.max(0, Math.min(1, x / rect.width));
-    const newPercent = Math.round(ratio * 100);
+  const updateBrightnessFromPointer = useCallback(
+    (clientX: number) => {
+      if (!cardRef.current) return;
+      const rect = cardRef.current.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, x / rect.width));
+      const newPercent = Math.round(ratio * 100);
 
-    setBrightness(newPercent);
-    if (newPercent > 0 && device.confirmedState !== 'on') {
-      setDeviceState(device.id, 'on');
-      sendDeviceCommand(device.id, 'on', preferences.demoMode);
-    } else if (newPercent === 0 && device.confirmedState === 'on') {
-      setDeviceState(device.id, 'off');
-      sendDeviceCommand(device.id, 'off', preferences.demoMode);
-    }
-  }, [device, preferences.demoMode, sendDeviceCommand, setDeviceState]);
+      const currentStep = Math.round(newPercent / 10);
+      if (currentStep !== lastStepRef.current) {
+        lastStepRef.current = currentStep;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate(6);
+          } catch {
+            // vibrate unsupported
+          }
+        }
+      }
+
+      setBrightness(newPercent);
+      if (newPercent > 0 && device.confirmedState !== 'on') {
+        setDeviceState(device.id, 'on');
+        sendDeviceCommand(device.id, 'on', preferences.demoMode);
+      } else if (newPercent === 0 && device.confirmedState === 'on') {
+        setDeviceState(device.id, 'off');
+        sendDeviceCommand(device.id, 'off', preferences.demoMode);
+      }
+    },
+    [device, preferences.demoMode, sendDeviceCommand, setDeviceState]
+  );
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    // Only drag when clicking inside the slider body, not on edit/power buttons
     setIsDragging(true);
     updateBrightnessFromPointer(e.clientX);
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -97,15 +112,18 @@ export function SpatialDimmerCard({
     }
   };
 
-  // Long press on appliance name: strictly triggers delete option
   const handlePointerDownName = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     setIsLongPressing(true);
     longPressTimerRef.current = setTimeout(() => {
       setIsLongPressing(false);
       setDeleteConfirmOpen(true);
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(60); } catch (_) {}
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(60);
+        } catch {
+          // vibrate unsupported
+        }
       }
     }, 550);
   };
@@ -120,11 +138,18 @@ export function SpatialDimmerCard({
 
   return (
     <>
-      <div
+      <motion.div
         ref={cardRef}
+        role="slider"
+        aria-label={`${device.name} brightness`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={isOn ? brightness : 0}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        whileTap={isDragging ? undefined : { scale: 0.985 }}
+        transition={MOTION_SPRINGS.snappy}
         style={{
           position: 'relative',
           borderRadius: '20px',
@@ -132,7 +157,7 @@ export function SpatialDimmerCard({
           background: 'rgba(255, 255, 255, 0.04)',
           backdropFilter: 'blur(24px) saturate(180%)',
           WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          border: '1px solid rgba(255, 255, 255, 0.09)',
           boxShadow: isOn
             ? `0 14px 40px rgba(0,0,0,0.4), 0 0 24px ${colorSpec.glow}`
             : '0 8px 32px rgba(0,0,0,0.3)',
@@ -140,69 +165,53 @@ export function SpatialDimmerCard({
           cursor: isDragging ? 'ew-resize' : 'pointer',
           userSelect: 'none',
           touchAction: 'none',
-          transition: 'box-shadow 0.3s ease, border-color 0.3s ease',
         }}
       >
-        {/* Full-Card Luminous Horizontal Fill Layer */}
+        {/* GPU-Composited Horizontal Slider Fill (scaleX instead of width) */}
         <motion.div
-          animate={{ width: `${isOn ? brightness : 0}%` }}
+          animate={{ scaleX: fillScale }}
           transition={{ ease: 'easeOut', duration: isDragging ? 0.02 : 0.25 }}
           style={{
             position: 'absolute',
-            top: 0,
-            left: 0,
-            bottom: 0,
+            inset: 0,
+            transformOrigin: 'left center',
             background: `linear-gradient(90deg, ${colorSpec.hex}22 0%, ${colorSpec.hex}55 100%)`,
-            borderRight: `2px solid ${colorSpec.hex}`,
-            boxShadow: `0 0 28px ${colorSpec.hex}66`,
+            borderRight: isOn ? `2px solid ${colorSpec.hex}` : 'none',
             pointerEvents: 'none',
             zIndex: 1,
+            willChange: 'transform',
           }}
         />
 
-        {/* Ambient Radial Sheen on Cursor Drag */}
-        {isOn && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: `radial-gradient(circle at ${brightness}% 50%, ${colorSpec.hex}25 0%, transparent 60%)`,
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          />
-        )}
-
         {/* Card Content Row */}
         <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Top Row: Icon + Name + Percentage Readout */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              {/* Quick Icon Power Toggle */}
               <button
                 type="button"
+                role="switch"
+                aria-checked={isOn}
+                aria-label={`Toggle ${device.name}`}
                 onClick={togglePower}
-                title="Toggle power"
                 style={{
-                  width: 40,
-                  height: 40,
+                  width: 44,
+                  height: 44,
                   borderRadius: '12px',
                   background: isOn ? `${colorSpec.hex}33` : 'rgba(255, 255, 255, 0.06)',
-                  border: isOn ? `1px solid ${colorSpec.hex}88` : '1px solid rgba(255, 255, 255, 0.08)',
-                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)',
+                  border: isOn ? `1px solid ${colorSpec.hex}88` : '1px solid rgba(255, 255, 255, 0.1)',
+                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.5)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
                   flexShrink: 0,
-                  transition: 'all 0.2s ease',
+                  transition: 'background 0.2s ease, border-color 0.2s ease',
                   boxShadow: isOn ? `0 0 16px ${colorSpec.hex}66` : 'none',
                 }}
               >
                 <Lightbulb size={20} style={{ color: isOn ? colorSpec.hex : 'currentColor' }} />
               </button>
 
-              {/* Appliance Name (Long-press to delete) */}
               <div
                 style={{
                   minWidth: 0,
@@ -233,22 +242,20 @@ export function SpatialDimmerCard({
                   {device.name}
                 </h4>
                 {roomName && (
-                  <p style={{ margin: 0, fontSize: '11px', color: 'rgba(255, 255, 255, 0.45)' }}>
+                  <p style={{ margin: 0, fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)' }}>
                     {roomName}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Brightness Tabular Numeric Readout */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <span
+                className="tabular-numbers"
                 style={{
-                  fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
-                  fontFeatureSettings: '"tnum" 1',
                   fontWeight: 800,
                   fontSize: '18px',
-                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.35)',
+                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)',
                   letterSpacing: '-0.02em',
                 }}
               >
@@ -257,28 +264,24 @@ export function SpatialDimmerCard({
             </div>
           </div>
 
-          {/* Bottom Bar: Touch slider instructions & Kelvin tint */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               fontSize: '11px',
-              color: 'rgba(255, 255, 255, 0.45)',
+              color: 'rgba(255, 255, 255, 0.55)',
             }}
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <SunMedium size={12} style={{ color: isOn ? colorSpec.hex : 'currentColor' }} />
-              <span>Slide horizontally to dim</span>
+              <span>{isDragging ? `Dimming ${brightness}%` : 'Slide horizontally to dim'}</span>
             </span>
-            <span style={{ fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)' }}>
-              {colorSpec.label}
-            </span>
+            <span className="tabular-numbers">{colorSpec.label}</span>
           </div>
         </div>
-      </div>
+      </motion.div>
 
-      {/* Edit Device Modal */}
       {editOpen && (
         <DeviceModal
           isOpen={editOpen}
@@ -288,7 +291,6 @@ export function SpatialDimmerCard({
         />
       )}
 
-      {/* Delete Confirmation Modal — Strictly on long-press */}
       {deleteConfirmOpen && (
         <div
           role="dialog"
@@ -317,7 +319,7 @@ export function SpatialDimmerCard({
               maxWidth: 380,
               borderRadius: 22,
               padding: '24px',
-              background: '#0D0E14',
+              background: '#0D121E',
               border: '1px solid rgba(239, 68, 68, 0.35)',
               boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
             }}
@@ -326,7 +328,7 @@ export function SpatialDimmerCard({
             <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#FFFFFF', marginBottom: 8 }}>
               Delete Appliance
             </h3>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 1.5, marginBottom: 20 }}>
+            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 1.5, marginBottom: 20 }}>
               Are you sure you want to remove <strong>"{device.name}"</strong>? This will permanently delete it from your smart home panel.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -334,7 +336,7 @@ export function SpatialDimmerCard({
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => setDeleteConfirmOpen(false)}
-                style={{ borderRadius: '9999px', padding: '8px 18px', fontSize: 13 }}
+                style={{ borderRadius: '9999px', padding: '10px 18px', fontSize: 13, minHeight: 44 }}
               >
                 Cancel
               </button>
@@ -348,8 +350,9 @@ export function SpatialDimmerCard({
                 }}
                 style={{
                   borderRadius: '9999px',
-                  padding: '8px 20px',
+                  padding: '10px 20px',
                   fontSize: 13,
+                  minHeight: 44,
                   background: '#EF4444',
                   borderColor: '#EF4444',
                   color: '#FFFFFF',

@@ -1,45 +1,60 @@
 // ============================================================
-// APP ROOT
+// APP ROOT — MotionConfig, Lazy Code-Splitting & Blue 3D Residence Flow
 // ============================================================
 import { Routes, Route } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { MotionConfig } from 'framer-motion';
 import AppShell from './components/AppShell';
 import IntroScreen from './components/IntroScreen';
 import Residency3DView from './components/Residency3DView';
 import ToastContainer from './components/ToastContainer';
 import CustomCursor from './components/CustomCursor';
+import { SkeletonShimmer } from './components/motion/MotionPrimitives';
 import { useTheme } from './hooks/useTheme';
 import { useAppStore } from './store/appStore';
 import { apiClient } from './services/api/apiClient';
-import { showToast } from './components/ToastContainer';
+import { showToast } from './hooks/useToast';
 
-// Pages
-import DashboardPage from './pages/DashboardPage';
-import DevicesPage from './pages/DevicesPage';
-import RoomsPage from './pages/RoomsPage';
-import ElectricityPage from './pages/ElectricityPage';
-import LightingPage from './pages/LightingPage';
-import ClimatePage from './pages/ClimatePage';
-import EntertainmentPage from './pages/EntertainmentPage';
-import SchedulesPage from './pages/SchedulesPage';
-import BluetoothPage from './pages/BluetoothPage';
-import ActivityPage from './pages/ActivityPage';
-import SettingsPage from './pages/SettingsPage';
-import SmartModesPage from './pages/SmartModesPage';
-import NotificationsPage from './pages/NotificationsPage';
+// Lazy-loaded route pages for optimal initial load performance
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const DevicesPage = lazy(() => import('./pages/DevicesPage'));
+const RoomsPage = lazy(() => import('./pages/RoomsPage'));
+const ElectricityPage = lazy(() => import('./pages/ElectricityPage'));
+const LightingPage = lazy(() => import('./pages/LightingPage'));
+const ClimatePage = lazy(() => import('./pages/ClimatePage'));
+const EntertainmentPage = lazy(() => import('./pages/EntertainmentPage'));
+const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
+const BluetoothPage = lazy(() => import('./pages/BluetoothPage'));
+const ActivityPage = lazy(() => import('./pages/ActivityPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const SmartModesPage = lazy(() => import('./pages/SmartModesPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+
+function PageSkeleton() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '8px 0' }} aria-busy="true">
+      <SkeletonShimmer height={76} borderRadius={20} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <SkeletonShimmer height={100} borderRadius={16} />
+        <SkeletonShimmer height={100} borderRadius={16} />
+      </div>
+      <SkeletonShimmer height={180} borderRadius={20} />
+    </div>
+  );
+}
 
 export default function App() {
-  // Apply theme on mount
   useTheme();
 
   const preferences = useAppStore((s) => s.preferences);
-  // Stages: 'intro' (Splash) -> 'residency3d' (Green 3D Home & Appliances) -> 'dashboard' (Main App)
   const [appStage, setAppStage] = useState<'intro' | 'residency3d' | 'dashboard'>('intro');
 
-  // Handle reduced-motion preference
   useEffect(() => {
-    if (preferences.reducedMotion ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const prefersReduced =
+      preferences.reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      document.documentElement.style.setProperty('--transition-instant', '0ms');
       document.documentElement.style.setProperty('--transition-fast', '0ms');
       document.documentElement.style.setProperty('--transition-base', '0ms');
       document.documentElement.style.setProperty('--transition-slow', '0ms');
@@ -47,7 +62,6 @@ export default function App() {
     }
   }, [preferences.reducedMotion]);
 
-  // Real-time backend & hardware event notifications
   useEffect(() => {
     const unsubSchedule = apiClient.on('SCHEDULE_TRIGGERED', (payload) => {
       showToast(`Schedule "${payload.name}" triggered (${payload.devicesTriggered} devices)`, 'info');
@@ -68,7 +82,7 @@ export default function App() {
   }, []);
 
   return (
-    <>
+    <MotionConfig reducedMotion={preferences.reducedMotion ? 'always' : 'user'}>
       {appStage === 'intro' && (
         <IntroScreen onDone={() => setAppStage('residency3d')} />
       )}
@@ -82,26 +96,28 @@ export default function App() {
 
       {appStage === 'dashboard' && (
         <AppShell onOpen3D={() => setAppStage('residency3d')}>
-          <Routes>
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/rooms" element={<RoomsPage />} />
-            <Route path="/devices" element={<DevicesPage />} />
-            <Route path="/electricity" element={<ElectricityPage />} />
-            <Route path="/lighting" element={<LightingPage />} />
-            <Route path="/climate" element={<ClimatePage />} />
-            <Route path="/entertainment" element={<EntertainmentPage />} />
-            <Route path="/schedules" element={<SchedulesPage />} />
-            <Route path="/bluetooth" element={<BluetoothPage />} />
-            <Route path="/activity" element={<ActivityPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/smart-modes" element={<SmartModesPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-          </Routes>
+          <Suspense fallback={<PageSkeleton />}>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/rooms" element={<RoomsPage />} />
+              <Route path="/devices" element={<DevicesPage />} />
+              <Route path="/electricity" element={<ElectricityPage />} />
+              <Route path="/lighting" element={<LightingPage />} />
+              <Route path="/climate" element={<ClimatePage />} />
+              <Route path="/entertainment" element={<EntertainmentPage />} />
+              <Route path="/schedules" element={<SchedulesPage />} />
+              <Route path="/bluetooth" element={<BluetoothPage />} />
+              <Route path="/activity" element={<ActivityPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/smart-modes" element={<SmartModesPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+            </Routes>
+          </Suspense>
         </AppShell>
       )}
 
       <ToastContainer />
       <CustomCursor />
-    </>
+    </MotionConfig>
   );
 }

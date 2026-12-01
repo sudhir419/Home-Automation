@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
-import type { Room } from '../models/types';
 
 const ROOM_ICONS: Record<string, React.ElementType> = {
   Sofa, BedDouble, UtensilsCrossed, Bath, BookOpen, TreePine, Layers,

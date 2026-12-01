@@ -1,10 +1,11 @@
 // ============================================================
-// SCHEDULES PAGE
+// SCHEDULES PAGE — Mobile Cropping Fixed (360px-430px),
+// 44px Hit Targets & Clean Hierarchy
 // ============================================================
 import { useState } from 'react';
 import {
-  Plus, Clock, Trash2, Edit2, Power, Pause, Play,
-  Calendar, AlertTriangle, ChevronDown, X, Check,
+  Plus, Trash2, Edit2, Power, Pause, Play,
+  Calendar, AlertTriangle, X, Check,
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import type { Schedule, RepeatFrequency, ScheduleAction } from '../models/types';
@@ -141,50 +142,54 @@ export default function SchedulesPage() {
   return (
     <div style={{ maxWidth: '100%', overflowX: 'hidden' }}>
       <div className="page-header" style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'nowrap', gap: 8, width: '100%' }}>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <h2 style={{ margin: 0, fontSize: 'var(--text-xl)' }}>Schedules</h2>
-            <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <h2>Schedules</h2>
+            <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
               {schedules.length} schedule{schedules.length !== 1 ? 's' : ''} defined
             </p>
           </div>
-          <button className="btn btn-primary" onClick={openNew} style={{ flexShrink: 0, padding: '7px 14px', fontSize: 13, borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap' }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openNew}
+            style={{ flexShrink: 0, minHeight: 44, padding: '8px 16px', fontSize: 13, borderRadius: 'var(--radius-full)' }}
+          >
             <Plus size={15} /> New Schedule
           </button>
         </div>
       </div>
 
-      {/* Scope notice — compact */}
+      {/* Scope notice — clean mobile wrapping */}
       <div
         style={{
           display: 'flex',
           alignItems: 'flex-start',
           gap: 8,
-          padding: '8px 12px',
-          borderRadius: 10,
-          background: 'rgba(245,158,11,0.08)',
-          border: '1px solid rgba(245,158,11,0.2)',
+          padding: '10px 12px',
+          borderRadius: 12,
+          background: 'rgba(245,158,11,0.1)',
+          border: '1px solid rgba(245,158,11,0.22)',
           marginBottom: 16,
           fontSize: 12,
           color: 'var(--color-text-secondary)',
-          lineHeight: 1.4,
+          lineHeight: 1.45,
           wordBreak: 'break-word',
           overflowWrap: 'break-word',
         }}
       >
-        <AlertTriangle size={13} style={{ color: '#f59e0b', flexShrink: 0, marginTop: 1 }} />
-        <span style={{ wordBreak: 'break-word' }}>
+        <AlertTriangle size={14} style={{ color: '#f59e0b', flexShrink: 0, marginTop: 2 }} />
+        <span>
           <strong style={{ color: 'var(--color-text-primary)' }}>App Active Only</strong>
-          {' '}— Schedules run only while this app is open. ESP32 RTC-based scheduling is planned.
+          {' '}— Schedules run while the app or local backend is running. ESP32 RTC sync is planned.
         </span>
       </div>
 
-      {/* Schedule list */}
       {schedules.length === 0 ? (
         <div className="empty-state">
           <Calendar size={48} />
           <p>No schedules yet. Create one to automate your devices.</p>
-          <button className="btn btn-primary" onClick={openNew}>
+          <button type="button" className="btn btn-primary" onClick={openNew} style={{ minHeight: 44 }}>
             <Plus size={16} /> Create Schedule
           </button>
         </div>
@@ -195,59 +200,95 @@ export default function SchedulesPage() {
               .map((id) => devices.find((d) => d.id === id)?.name ?? id)
               .join(', ');
             const repeatLabel = REPEAT_OPTIONS.find((r) => r.value === sched.repeat)?.label ?? sched.repeat;
+            const timeParts = formatTime12(sched.time).split(' ');
 
             return (
-              <div key={sched.id} className={`schedule-card ${!sched.enabled ? 'disabled' : ''}`}>
-                {/* Time */}
-                <div className="schedule-time-block" style={sched.enabled ? {} : { opacity: 0.5 }}>
-                  <div className="time">{formatTime12(sched.time).split(' ')[0]}</div>
-                  <div className="period">{formatTime12(sched.time).split(' ')[1]}</div>
-                </div>
+              <div
+                key={sched.id}
+                className={`schedule-card ${!sched.enabled ? 'disabled' : ''}`}
+                style={{ flexWrap: 'wrap', gap: 10 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 200px', minWidth: 0 }}>
+                  <div className="schedule-time-block tabular-numbers" style={sched.enabled ? {} : { opacity: 0.55 }}>
+                    <div className="time">{timeParts[0]}</div>
+                    <div className="period">{timeParts[1]}</div>
+                  </div>
 
-                {/* Info */}
-                <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 2 }}>
-                    <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--color-text-primary)' }}>
-                      {sched.name}
-                    </span>
-                    {!sched.enabled && (
-                      <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 8, background: 'var(--color-state-off-bg)', color: 'var(--color-text-tertiary)', flexShrink: 0 }}>
-                        PAUSED
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 3 }}>
+                      <span
+                        style={{
+                          fontWeight: 600,
+                          fontSize: 13,
+                          color: 'var(--color-text-primary)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          maxWidth: '100%',
+                        }}
+                      >
+                        {sched.name}
                       </span>
-                    )}
-                    <span className={`device-status-badge ${sched.action === 'on' ? 'on' : 'off'}`} style={{ flexShrink: 0 }}>
-                      <Power size={8} />
-                      {sched.action.toUpperCase()}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', wordBreak: 'break-word' }}>
-                    {devNames || 'No devices'} · {repeatLabel}
+                      {!sched.enabled && (
+                        <span
+                          style={{
+                            fontSize: 9,
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: 8,
+                            background: 'var(--color-state-off-bg)',
+                            color: 'var(--color-text-tertiary)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          PAUSED
+                        </span>
+                      )}
+                      <span className={`device-status-badge ${sched.action === 'on' ? 'on' : 'off'}`} style={{ flexShrink: 0 }}>
+                        <Power size={8} />
+                        {sched.action.toUpperCase()}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--color-text-tertiary)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {devNames || 'No devices'} · {repeatLabel}
+                    </div>
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                {/* Actions (40x40 minimum hit area) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, marginLeft: 'auto' }}>
                   <button
+                    type="button"
                     className="btn btn-ghost btn-icon"
                     onClick={() => toggleSchedule(sched.id)}
                     aria-label={sched.enabled ? `Pause ${sched.name}` : `Resume ${sched.name}`}
                     title={sched.enabled ? 'Pause' : 'Resume'}
-                    style={{ padding: '6px' }}
+                    style={{ minWidth: 40, minHeight: 40 }}
                   >
                     {sched.enabled ? <Pause size={15} /> : <Play size={15} />}
                   </button>
                   <button
+                    type="button"
                     className="btn btn-ghost btn-icon"
                     onClick={() => openEdit(sched)}
                     aria-label={`Edit ${sched.name}`}
                     title="Edit"
-                    style={{ padding: '6px' }}
+                    style={{ minWidth: 40, minHeight: 40 }}
                   >
                     <Edit2 size={15} />
                   </button>
                   <button
+                    type="button"
                     className="btn btn-ghost btn-icon"
-                    style={{ color: 'var(--color-on-error)' }}
+                    style={{ color: 'var(--color-on-error)', minWidth: 40, minHeight: 40 }}
                     onClick={() => setDeleteConfirm(sched.id)}
                     aria-label={`Delete ${sched.name}`}
                     title="Delete"
@@ -261,7 +302,6 @@ export default function SchedulesPage() {
         </div>
       )}
 
-      {/* Delete confirm */}
       {deleteConfirm && (
         <div className="modal-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="modal" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
@@ -270,10 +310,17 @@ export default function SchedulesPage() {
               "{schedules.find((s) => s.id === deleteConfirm)?.name}" will be permanently removed.
             </p>
             <div className="modal-footer" style={{ marginTop: 'var(--space-6)' }}>
-              <button className="btn btn-secondary" onClick={() => setDeleteConfirm(null)}>Cancel</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setDeleteConfirm(null)} style={{ minHeight: 44 }}>
+                Cancel
+              </button>
               <button
+                type="button"
                 className="btn btn-danger"
-                onClick={() => { deleteSchedule(deleteConfirm!); setDeleteConfirm(null); }}
+                style={{ minHeight: 44 }}
+                onClick={() => {
+                  deleteSchedule(deleteConfirm);
+                  setDeleteConfirm(null);
+                }}
               >
                 <Trash2 size={14} /> Delete
               </button>
@@ -282,19 +329,17 @@ export default function SchedulesPage() {
         </div>
       )}
 
-      {/* Schedule Form Modal */}
       {showForm && (
         <div className="modal-overlay" onClick={() => setShowForm(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
             <div className="modal-header">
               <h3>{editId ? 'Edit Schedule' : 'New Schedule'}</h3>
-              <button className="btn btn-ghost btn-icon" onClick={() => setShowForm(false)} aria-label="Close">
+              <button type="button" className="btn btn-ghost btn-icon" onClick={() => setShowForm(false)} aria-label="Close" style={{ minWidth: 44, minHeight: 44 }}>
                 <X size={18} />
               </button>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              {/* Name */}
               <div className="form-group">
                 <label className="form-label" htmlFor="sched-name">Schedule Name *</label>
                 <input
@@ -309,7 +354,6 @@ export default function SchedulesPage() {
                 {errors.name && <p className="form-helper" style={{ color: 'var(--color-on-error)' }}>{errors.name}</p>}
               </div>
 
-              {/* Devices */}
               <div className="form-group">
                 <label className="form-label">Device(s) *</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', maxHeight: 160, overflowY: 'auto' }}>
@@ -323,14 +367,13 @@ export default function SchedulesPage() {
                     >
                       {form.deviceIds.includes(d.id) && <Check size={10} />}
                       {d.name}
-                      {d.support !== 'supported' && <span style={{ opacity: 0.6, fontSize: '0.7em' }}> ({d.support})</span>}
+                      {d.support !== 'supported' && <span style={{ opacity: 0.65, fontSize: '0.75em' }}> ({d.support})</span>}
                     </button>
                   ))}
                 </div>
                 {errors.deviceIds && <p className="form-helper" style={{ color: 'var(--color-on-error)' }}>{errors.deviceIds}</p>}
               </div>
 
-              {/* Action + Time */}
               <div className="grid-2">
                 <div className="form-group">
                   <label className="form-label" htmlFor="sched-action">Action</label>
@@ -359,7 +402,6 @@ export default function SchedulesPage() {
                 </div>
               </div>
 
-              {/* Repeat */}
               <div className="form-group">
                 <label className="form-label" htmlFor="sched-repeat">Repeat</label>
                 <select
@@ -374,7 +416,6 @@ export default function SchedulesPage() {
                 </select>
               </div>
 
-              {/* Days of week */}
               {(form.repeat === 'weekly' || form.repeat === 'daily') && (
                 <div className="form-group">
                   <label className="form-label">Days</label>
@@ -394,7 +435,6 @@ export default function SchedulesPage() {
                 </div>
               )}
 
-              {/* Enabled toggle */}
               <div className="flex items-center justify-between">
                 <div>
                   <div className="form-label">Enable immediately</div>
@@ -403,6 +443,7 @@ export default function SchedulesPage() {
                 <label className="toggle-switch" aria-label="Enable schedule">
                   <input
                     type="checkbox"
+                    role="switch"
                     checked={form.enabled}
                     onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
                   />
@@ -410,16 +451,19 @@ export default function SchedulesPage() {
                 </label>
               </div>
 
-              {/* Scope notice */}
               <div className="alert warning" style={{ fontSize: 'var(--text-xs)' }}>
-                <AlertTriangle size={13} />
-                This schedule is <strong>App Active Only</strong> — it will not run when the app is closed.
+                <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                <span>
+                  This schedule is <strong>App Active Only</strong> — it will not run when the app is closed.
+                </span>
               </div>
             </div>
 
             <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={handleSave}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)} style={{ minHeight: 44 }}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={handleSave} style={{ minHeight: 44 }}>
                 <Check size={16} />
                 {editId ? 'Save Changes' : 'Create Schedule'}
               </button>

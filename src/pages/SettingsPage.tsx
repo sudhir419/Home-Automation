@@ -3,13 +3,13 @@
 // ============================================================
 import { useState, useEffect } from 'react';
 import {
-  Sun, Moon, Monitor, Bluetooth, Info,
+  Sun, Moon, Monitor, Bluetooth,
   RotateCcw, Shield, BookOpen, AlertTriangle, ExternalLink,
-  ChevronDown, Palette, Cpu, Sliders, Database, HelpCircle
+  ChevronDown, Palette, Database,
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import { useTheme } from '../hooks/useTheme';
-import { showToast } from '../components/ToastContainer';
+import { showToast } from '../hooks/useToast';
 
 const APP_VERSION = '1.0.0-alpha';
 const BUILD_DATE = '2026-10-26';

@@ -55,7 +55,7 @@ export function useBluetooth() {
       unsubRef.current?.();
       unsubWs();
     };
-  }, []); // eslint-disable-line
+  }, [addActivity, setBluetooth, setDeviceError, setDeviceState, setPendingState]);
 
   const scan = useCallback(async () => {
     setBluetooth({ status: 'scanning', errorMessage: null });
@@ -67,10 +67,15 @@ export function useBluetooth() {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setBluetooth({ status: 'error', errorMessage: msg });
-      addActivity({ category: 'bluetooth', level: 'error', title: 'Scan failed', detail: msg, isHardwareConfirmed: false });
+      const isCancelled = msg.toLowerCase().includes('cancel');
+      if (isCancelled) {
+        setBluetooth({ status: 'disconnected', errorMessage: null });
+      } else {
+        setBluetooth({ status: 'error', errorMessage: msg });
+        addActivity({ category: 'bluetooth', level: 'error', title: 'Scan failed', detail: msg, isHardwareConfirmed: false });
+      }
     }
-  }, []);
+  }, [addActivity, setBluetooth]);
 
   const connect = useCallback(async (address: string, name: string) => {
     setBluetooth({ status: 'connecting', deviceName: name, deviceAddress: address, errorMessage: null });
@@ -84,7 +89,7 @@ export function useBluetooth() {
       setBluetooth({ status: 'error', errorMessage: msg });
       addActivity({ category: 'bluetooth', level: 'error', title: 'Connection failed', detail: msg, isHardwareConfirmed: false });
     }
-  }, []);
+  }, [addActivity, setBluetooth]);
 
   const disconnect = useCallback(async () => {
     const name = btState.deviceName;
@@ -96,7 +101,7 @@ export function useBluetooth() {
       const msg = e instanceof Error ? e.message : String(e);
       setBluetooth({ status: 'error', errorMessage: msg });
     }
-  }, [btState.deviceName]);
+  }, [addActivity, btState.deviceName, setBluetooth]);
 
   const sendDeviceCommand = useCallback(async (deviceId: string, action: 'on' | 'off', demoMode: boolean) => {
     const cmd = buildCommand(deviceId, action);
@@ -162,7 +167,7 @@ export function useBluetooth() {
       addActivity({ category: 'device', level: 'error', title: `Hardware Error: ${deviceId}`, detail: msg, isHardwareConfirmed: false });
       return false;
     }
-  }, []);
+  }, [addActivity, setDeviceError, setDeviceState, setPendingState]);
 
   return {
     status: btState.status,

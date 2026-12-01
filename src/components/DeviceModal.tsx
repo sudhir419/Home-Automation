@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import type { Device, DeviceCategory, DeviceSupport } from '../models/types';
-import { showToast } from './ToastContainer';
+import { showToast } from '../hooks/useToast';
 
 const CATEGORY_OPTIONS: { value: DeviceCategory; label: string; icon: React.ElementType }[] = [
   { value: 'lighting', label: 'Lighting', icon: Lightbulb },
