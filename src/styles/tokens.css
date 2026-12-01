@@ -1,0 +1,265 @@
+/* ==========================================================================
+   CENTRALIZED DESIGN TOKENS — PHASE 1
+   Home Automation — Smart Living
+   Dark-First Deep Obsidian + Brand Blue (#3B82F6) & Glassmorphism System
+   ========================================================================== */
+
+:root {
+  /* --- Typography --- */
+  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-spatial-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono-numbers: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-md: 1.0625rem;    /* 17px */
+  --text-lg: 1.1875rem;    /* 19px */
+  --text-xl: 1.375rem;     /* 22px */
+  --text-2xl: 1.625rem;    /* 26px */
+  --text-3xl: 2rem;        /* 32px */
+  --text-4xl: 2.5rem;      /* 40px */
+  --text-5xl: 3.25rem;     /* 52px */
+
+  /* --- 4/8pt Spacing Scale --- */
+  --space-1: 0.25rem;      /* 4px */
+  --space-2: 0.5rem;       /* 8px */
+  --space-3: 0.75rem;      /* 12px */
+  --space-4: 1rem;         /* 16px */
+  --space-5: 1.25rem;      /* 20px */
+  --space-6: 1.5rem;       /* 24px */
+  --space-8: 2rem;         /* 32px */
+  --space-10: 2.5rem;      /* 40px */
+  --space-12: 3rem;        /* 48px */
+  --space-16: 4rem;        /* 64px */
+  --space-20: 5rem;        /* 80px */
+  --space-24: 6rem;        /* 96px */
+
+  /* --- Radii --- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-full: 9999px;
+
+  /* --- Blur Values --- */
+  --glass-blur: blur(20px) saturate(180%);
+  --glass-blur-heavy: blur(36px) saturate(200%);
+
+  /* --- Motion Defaults (synchronized with src/styles/motion.ts) --- */
+  --transition-instant: 100ms ease-out;
+  --transition-fast: 180ms ease-out;
+  --transition-base: 280ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-slow: 450ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-panel: 320ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Z-Index Scale --- */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sidebar: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+  --z-overlay: 500;
+
+  /* --- Brand Blue Harmony Palette --- */
+  --blue-400: #60A5FA;
+  --blue-500: #3B82F6;
+  --blue-600: #2563EB;
+  --blue-700: #1D4ED8;
+  --sky-400: #38BDF8;
+  --blue-200: #BFDBFE;
+
+  /* --- Glass Tokens (defaults, overridden per theme) --- */
+  --glass-bg-light: rgba(255, 255, 255, 0.78);
+  --glass-bg-dark: rgba(13, 18, 30, 0.72);
+  --glass-border-light: rgba(148, 163, 184, 0.25);
+  --glass-border-dark: rgba(255, 255, 255, 0.09);
+  --glass-highlight-dark: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --glass-highlight-light: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* ==========================================================================
+   DARK THEME — Deep Neutral Obsidian (#07090F) + Primary Brand Blue (#3B82F6)
+   ========================================================================== */
+[data-theme="dark"] {
+  --color-bg: #07090F;
+  --color-bg-alt: #0B0F1A;
+  --color-surface: #0E1422;
+  --color-surface-elevated: #141C2F;
+  --color-surface-raised: #141C2F;
+  --color-surface-overlay: rgba(7, 9, 15, 0.94);
+
+  --color-border: rgba(148, 163, 184, 0.14);
+  --color-border-subtle: rgba(148, 163, 184, 0.08);
+  --color-border-strong: rgba(148, 163, 184, 0.24);
+
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #94A3B8;
+  --color-text-tertiary: #64748B;
+  --color-text-muted: #64748B;
+  --color-text-disabled: #475569;
+  --color-text-inverse: #07090F;
+
+  /* Primary Brand Blue Accent */
+  --color-accent: #3B82F6;
+  --color-accent-light: rgba(59, 130, 246, 0.16);
+  --color-accent-hover: #2563EB;
+  --color-accent-text: #FFFFFF;
+  --color-accent-glow: 0 0 24px rgba(59, 130, 246, 0.34);
+
+  /* Derived Blue Highlight */
+  --color-highlight: #60A5FA;
+  --color-highlight-light: rgba(96, 165, 250, 0.15);
+  --color-highlight-hover: #3B82F6;
+
+  --color-blue: #60A5FA;
+  --color-blue-light: rgba(59, 130, 246, 0.14);
+  --color-blue-glow: rgba(59, 130, 246, 0.36);
+
+  --color-rose: #F43F5E;
+  --color-rose-light: rgba(244, 63, 94, 0.14);
+
+  --color-on-bg: #F8FAFC;
+  --color-sidebar-bg: #090D16;
+  --color-topbar-bg: rgba(7, 9, 15, 0.84);
+
+  /* Semantic Status Colors */
+  --color-success: #22C55E;
+  --color-on-success: #38BDF8;
+  --color-success-bg: rgba(59, 130, 246, 0.14);
+  --color-warning: #F59E0B;
+  --color-on-warning: #FBBF24;
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
+  --color-danger: #EF4444;
+  --color-on-error: #F87171;
+  --color-error-bg: rgba(239, 68, 68, 0.14);
+  --color-on-info: #60A5FA;
+  --color-info-bg: rgba(59, 130, 246, 0.14);
+
+  /* Device States (Refined Blue Glow for Active Devices) */
+  --color-state-on: #3B82F6;
+  --color-state-on-bg: rgba(59, 130, 246, 0.16);
+  --color-state-off: #64748B;
+  --color-state-off-bg: rgba(148, 163, 184, 0.08);
+  --color-state-pending: #F59E0B;
+  --color-state-pending-bg: rgba(245, 158, 11, 0.14);
+  --color-state-error: #EF4444;
+  --color-state-error-bg: rgba(239, 68, 68, 0.14);
+  --color-state-disconnected: #475569;
+  --color-state-demo: #38BDF8;
+  --color-state-demo-bg: rgba(56, 189, 248, 0.14);
+
+  /* Shadows */
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.52), var(--glass-highlight-dark);
+  --shadow-lg: 0 16px 38px rgba(0, 0, 0, 0.65), var(--glass-highlight-dark);
+  --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.78), var(--glass-highlight-dark);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 20px rgba(59, 130, 246, 0.16);
+
+  /* Bluetooth */
+  --color-bt-connected: #3B82F6;
+  --color-bt-connecting: #F59E0B;
+  --color-bt-disconnected: #64748B;
+  --color-bt-error: #EF4444;
+
+  /* Resolved Glass */
+  --glass-bg: var(--glass-bg-dark);
+  --glass-border: var(--glass-border-dark);
+  --glass-highlight: var(--glass-highlight-dark);
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   LIGHT THEME — Crisp Neutral Slate + Primary Brand Blue (#3B82F6)
+   ========================================================================== */
+[data-theme="light"] {
+  --color-bg: #F4F7FB;
+  --color-bg-alt: #EAF0F8;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #FFFFFF;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-overlay: rgba(244, 247, 251, 0.94);
+
+  --color-border: #CBD5E1;
+  --color-border-subtle: #E2E8F0;
+  --color-border-strong: #94A3B8;
+
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-tertiary: #64748B;
+  --color-text-muted: #64748B;
+  --color-text-disabled: #94A3B8;
+  --color-text-inverse: #F8FAFC;
+
+  /* Primary Brand Blue Accent */
+  --color-accent: #2563EB;
+  --color-accent-light: rgba(59, 130, 246, 0.12);
+  --color-accent-hover: #1D4ED8;
+  --color-accent-text: #FFFFFF;
+  --color-accent-glow: 0 4px 18px rgba(37, 99, 235, 0.22);
+
+  --color-highlight: #3B82F6;
+  --color-highlight-light: #DBEAFE;
+  --color-highlight-hover: #2563EB;
+
+  --color-blue: #2563EB;
+  --color-blue-light: #DBEAFE;
+  --color-blue-glow: rgba(37, 99, 235, 0.2);
+
+  --color-rose: #E11D48;
+  --color-rose-light: #FFE4E6;
+
+  --color-on-bg: #0F172A;
+  --color-sidebar-bg: #EDF2F8;
+  --color-topbar-bg: rgba(244, 247, 251, 0.90);
+
+  /* Semantic Status Colors (WCAG AA compliant on light backgrounds) */
+  --color-success: #15803D;
+  --color-on-success: #1D4ED8;
+  --color-success-bg: #DBEAFE;
+  --color-warning: #B45309;
+  --color-on-warning: #B45309;
+  --color-warning-bg: #FEF3C7;
+  --color-danger: #B91C1C;
+  --color-on-error: #B91C1C;
+  --color-error-bg: #FEE2E2;
+  --color-on-info: #1D4ED8;
+  --color-info-bg: #DBEAFE;
+
+  /* Device States */
+  --color-state-on: #2563EB;
+  --color-state-on-bg: #DBEAFE;
+  --color-state-off: #64748B;
+  --color-state-off-bg: #F1F5F9;
+  --color-state-pending: #B45309;
+  --color-state-pending-bg: #FEF3C7;
+  --color-state-error: #B91C1C;
+  --color-state-error-bg: #FEE2E2;
+  --color-state-disconnected: #94A3B8;
+  --color-state-demo: #0284C7;
+  --color-state-demo-bg: #E0F2FE;
+
+  /* Refined Shadows */
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.09), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 24px 54px rgba(15, 23, 42, 0.12), 0 8px 18px rgba(15, 23, 42, 0.05);
+  --shadow-card-hover: 0 10px 28px rgba(37, 99, 235, 0.12), 0 3px 8px rgba(15, 23, 42, 0.05);
+
+  --color-bt-connected: #2563EB;
+  --color-bt-connecting: #B45309;
+  --color-bt-disconnected: #64748B;
+  --color-bt-error: #B91C1C;
+
+  --glass-bg: var(--glass-bg-light);
+  --glass-border: var(--glass-border-light);
+  --glass-highlight: var(--glass-highlight-light);
+
+  color-scheme: light;
+}

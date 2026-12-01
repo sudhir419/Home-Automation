@@ -288,7 +288,7 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
               setEditOpen(true);
             }}
           >
-            <Edit2 size={14} style={{ color: '#10b981' }} />
+            <Edit2 size={14} style={{ color: 'var(--color-accent)' }} />
             Edit Device
           </button>
         </div>

@@ -21,7 +21,7 @@ interface Props {
 export function SpatialTelemetryHub({
   selectedRoom,
   onSelectRoom,
-  accentColor = '#10B981',
+  accentColor = '#3B82F6',
 }: Props) {
   const rooms = useAppStore((s) => s.rooms);
   const devices = useAppStore((s) => s.devices);
@@ -203,7 +203,7 @@ export function SpatialTelemetryHub({
               style={{
                 fontSize: '11px',
                 fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
-                color: '#10B981',
+                color: '#60A5FA',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 3,
@@ -296,7 +296,7 @@ export function SpatialTelemetryHub({
                 padding: '2px 8px',
                 borderRadius: '9999px',
                 background: 'rgba(59, 130, 246, 0.16)',
-                color: '#10B981',
+                color: '#60A5FA',
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em',
               }}
@@ -327,7 +327,7 @@ export function SpatialTelemetryHub({
                 borderRadius: '9999px',
                 border: doorLocked ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)',
                 background: doorLocked ? 'rgba(59, 130, 246, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                color: doorLocked ? '#10B981' : '#EF4444',
+                color: doorLocked ? '#60A5FA' : '#EF4444',
                 fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',

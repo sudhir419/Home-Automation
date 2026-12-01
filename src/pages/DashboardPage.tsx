@@ -185,7 +185,7 @@ export default function DashboardPage() {
                 padding: '6px 14px',
                 borderRadius: '9999px',
                 background: isConnected ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                color: isConnected ? '#10B981' : 'rgba(255, 255, 255, 0.45)',
+                color: isConnected ? '#60A5FA' : 'rgba(255, 255, 255, 0.55)',
                 fontSize: '12px',
                 fontWeight: 600,
                 border: isConnected ? '1px solid rgba(59, 130, 246, 0.35)' : '1px solid rgba(255, 255, 255, 0.08)',

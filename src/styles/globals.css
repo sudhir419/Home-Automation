@@ -1,241 +1,22 @@
 /* ========================================================
    HOME AUTOMATION — Global Design System
-   Pastel Palette Integration & Classical Editorial Typography
-   Premium Dark Mode · Liquid Glass · Mobile-First
+   Centralized Tokens · Deep Obsidian & Brand Blue (#3B82F6)
+   Premium Dark-First Liquid Glass · Mobile-First 9:16
    ======================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap');
+@import './tokens.css';
 
-/* --- Design Tokens --- */
-:root {
-  /* Classical typography pairing */
-  --font-heading: 'Plus Jakarta Sans', 'Playfair Display', system-ui, sans-serif;
-  --font-serif: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-body: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-  --font-spatial-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-mono-numbers: 'JetBrains Mono', monospace;
-
-  /* Font sizes */
-  --text-xs: 0.75rem;     /* 12px */
-  --text-sm: 0.875rem;    /* 14px */
-  --text-base: 1rem;      /* 16px */
-  --text-md: 1.0625rem;   /* 17px */
-  --text-lg: 1.1875rem;   /* 19px */
-  --text-xl: 1.375rem;    /* 22px */
-  --text-2xl: 1.625rem;   /* 26px */
-  --text-3xl: 2rem;       /* 32px */
-  --text-4xl: 2.5rem;     /* 40px */
-  --text-5xl: 3.25rem;    /* 52px */
-
-  /* Spacing scale */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-  --space-10: 2.5rem;
-  --space-12: 3rem;
-  --space-16: 4rem;
-  --space-20: 5rem;
-  --space-24: 6rem;
-
-  /* Border radius (classical, softer refined corners) */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
-  --radius-2xl: 22px;
-  --radius-full: 9999px;
-
-  /* Transition speeds */
-  --transition-fast: 150ms ease;
-  --transition-base: 240ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-slow: 450ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-panel: 320ms cubic-bezier(0.16, 1, 0.3, 1);
-
-  /* Z-indices */
-  --z-base: 0;
-  --z-dropdown: 100;
-  --z-sidebar: 200;
-  --z-modal: 300;
-  --z-toast: 400;
-  --z-overlay: 500;
-
-  /* ---- Liquid Glass Design Tokens (global, theme-independent) ---- */
-  --glass-bg-light: rgba(255, 255, 255, 0.72);
-  --glass-bg-dark: rgba(10, 10, 10, 0.75);
-  --glass-border-light: rgba(255, 255, 255, 0.4);
-  --glass-border-dark: rgba(255, 255, 255, 0.08);
-  --glass-blur: blur(20px) saturate(180%);
-  --glass-blur-heavy: blur(40px) saturate(200%);
+/* Tabular numeral utility for sensors, stats & gauges */
+.tabular-numbers {
+  font-family: var(--font-mono-numbers);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
-/* --- LIGHT THEME (User Palette: Crisp Blues Replacing Pink) ---
-   #F7F3F0: Alabaster Cream Background
-   #EAD7D1: Warm Sand/Rose Neutral
-   #D7E7F5: Soft Periwinkle Mist
-   #CDE7D8: Fresh Sage Mint
-   #3A6D8C: Aristocratic Slate/Cerulean Blue
------------------------------------------------------------------- */
-[data-theme="light"] {
-  --color-bg: #F7F3F0;               /* Primary Alabaster Background */
-  --color-bg-alt: #EFE9E4;           /* Gentle contrasting tone */
-  --color-surface: #FFFFFF;          /* Pure crisp surface */
-  --color-surface-raised: #FFFFFF;
-  --color-surface-overlay: rgba(247, 243, 240, 0.94);
-
-  --color-border: #E5DDD7;
-  --color-border-subtle: #EFE8E3;
-  --color-border-strong: #D5C9C1;
-
-  --color-text-primary: #2B2625;     /* Deep rich charcoal-sepia */
-  --color-text-secondary: #645C58;
-  --color-text-tertiary: #928A85;
-  --color-text-disabled: #C2BBB5;
-  --color-text-inverse: #F7F3F0;
-
-  /* Accents */
-  --color-accent: #3E604F;           /* Deep elegant Sage */
-  --color-accent-light: #CDE7D8;     /* Mint Pastel */
-  --color-accent-hover: #2F4B3C;
-  --color-accent-text: #FFFFFF;
-
-  /* Blue Highlight replacing pink */
-  --color-highlight: #3A6D8C;        /* Rich Classical Blue */
-  --color-highlight-light: #D7E7F5;  /* Soft Periwinkle Blue */
-  --color-highlight-hover: #2A536D;
-
-  --color-blue: #3A6D8C;             /* Maritime Blue */
-  --color-blue-light: #D7E7F5;       /* Periwinkle Mist */
-  --color-blue-glow: rgba(58, 109, 140, 0.2);
-
-  --color-rose: #7A574E;             /* Deep rosewood */
-  --color-rose-light: #EAD7D1;       /* Warm Sand/Rose Pastel */
-
-  --color-on-bg: #2B2625;
-  --color-sidebar-bg: #EADFD7;       /* Refined warm sand/skin tone, distinctly richer than the alabaster canvas */
-  --color-topbar-bg: rgba(247, 243, 240, 0.92);
-
-  --color-on-success: #355E45;
-  --color-success-bg: #CDE7D8;
-  --color-on-warning: #7E5A27;
-  --color-warning-bg: #F7ECD5;
-  --color-on-error: #8F3737;
-  --color-error-bg: #FADEDB;
-  --color-on-info: #2B577E;
-  --color-info-bg: #D7E7F5;
-
-  /* Device state colors with the pastel harmonies */
-  --color-state-on: #3E654E;
-  --color-state-on-bg: #E1F2E8;
-  --color-state-off: #88807B;
-  --color-state-off-bg: #EFEAE5;
-  --color-state-pending: #8A682D;
-  --color-state-pending-bg: #FAF0DA;
-  --color-state-error: #8F3737;
-  --color-state-error-bg: #FADEDB;
-  --color-state-disconnected: #B8B0AA;
-  --color-state-demo: #3A6D8C;
-  --color-state-demo-bg: #E3EEF7;
-
-  /* Refined, softer shadows */
-  --shadow-sm: 0 1px 3px rgba(43, 38, 37, 0.04), 0 1px 2px rgba(43, 38, 37, 0.03);
-  --shadow-md: 0 6px 18px rgba(43, 38, 37, 0.06), 0 2px 6px rgba(43, 38, 37, 0.04);
-  --shadow-lg: 0 12px 30px rgba(43, 38, 37, 0.08), 0 4px 10px rgba(43, 38, 37, 0.04);
-  --shadow-xl: 0 22px 52px rgba(43, 38, 37, 0.1), 0 8px 18px rgba(43, 38, 37, 0.05);
-  --shadow-card-hover: 0 10px 28px rgba(43, 38, 37, 0.1), 0 3px 8px rgba(43, 38, 37, 0.05);
-
-  --color-bt-connected: #3E604F;
-  --color-bt-connecting: #8A682D;
-  --color-bt-disconnected: #88807B;
-  --color-bt-error: #8F3737;
-
-  /* Glass tokens resolved for light theme */
-  --glass-bg: var(--glass-bg-light);
-  --glass-border: var(--glass-border-light);
-
-  color-scheme: light;
-}
-
-/* --- DEEP BLACK DARK THEME (Premium, Obsidian w/ Emerald & Blue Accent) --- */
-[data-theme="dark"] {
-  --color-bg: #000000;
-  --color-bg-alt: #080808;
-  --color-surface: #0f0f0f;
-  --color-surface-raised: #161616;
-  --color-surface-overlay: rgba(0, 0, 0, 0.96);
-
-  --color-border: rgba(255, 255, 255, 0.12);
-  --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-border-strong: rgba(255, 255, 255, 0.18);
-
-  --color-text-primary: #ffffff;
-  --color-text-secondary: #a0a0a0;
-  --color-text-tertiary: #555555;
-  --color-text-disabled: #333333;
-  --color-text-inverse: #000000;
-
-  /* Emerald accent */
-  --color-accent: #3B82F6;
-  --color-accent-light: rgba(59, 130, 246, 0.12);
-  --color-accent-hover: #2563EB;
-  --color-accent-text: #ffffff;
-
-  /* Blue highlight */
-  --color-highlight: #60a5fa;
-  --color-highlight-light: rgba(96, 165, 250, 0.12);
-  --color-highlight-hover: #3b82f6;
-
-  --color-blue: #60a5fa;
-  --color-blue-light: rgba(96, 165, 250, 0.12);
-  --color-blue-glow: rgba(96, 165, 250, 0.3);
-
-  --color-rose: #f87171;
-  --color-rose-light: rgba(248, 113, 113, 0.12);
-
-  --color-on-bg: #ffffff;
-  --color-sidebar-bg: #060606;
-  --color-topbar-bg: rgba(0, 0, 0, 0.85);
-
-  --color-on-success: #3B82F6;
-  --color-success-bg: rgba(59, 130, 246, 0.1);
-  --color-on-warning: #f59e0b;
-  --color-warning-bg: rgba(245, 158, 11, 0.1);
-  --color-on-error: #ef4444;
-  --color-error-bg: rgba(239, 68, 68, 0.1);
-  --color-on-info: #60a5fa;
-  --color-info-bg: rgba(96, 165, 250, 0.1);
-
-  --color-state-on: #3B82F6;
-  --color-state-on-bg: rgba(59, 130, 246, 0.1);
-  --color-state-off: #555555;
-  --color-state-off-bg: rgba(255, 255, 255, 0.04);
-  --color-state-pending: #f59e0b;
-  --color-state-pending-bg: rgba(245, 158, 11, 0.1);
-  --color-state-error: #ef4444;
-  --color-state-error-bg: rgba(239, 68, 68, 0.1);
-  --color-state-disconnected: #333333;
-  --color-state-demo: #60a5fa;
-  --color-state-demo-bg: rgba(96, 165, 250, 0.1);
-
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.6);
-  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.65);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.75);
-  --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.8);
-  --shadow-card-hover: 0 10px 28px rgba(0, 0, 0, 0.8);
-
-  --color-bt-connected: #3B82F6;
-  --color-bt-connecting: #f59e0b;
-  --color-bt-disconnected: #555555;
-  --color-bt-error: #ef4444;
-
-  /* Glass tokens resolved for dark theme */
-  --glass-bg: var(--glass-bg-dark);
-  --glass-border: var(--glass-border-dark);
-
-  color-scheme: dark;
+/* Accessible visible focus rings across keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 /* --- Reset & Base --- */
@@ -805,7 +586,7 @@ a:hover { color: var(--color-accent-hover); }
     padding: 16px 14px;
     padding-left: calc(14px + env(safe-area-inset-left, 0px));
     padding-right: calc(14px + env(safe-area-inset-right, 0px));
-    padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
     min-height: calc(100dvh - 56px);
     width: 100%;
     max-width: 100vw;
@@ -1436,7 +1217,7 @@ a:hover { color: var(--color-accent-hover); }
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
   font-family: var(--font-body);
-  font-size: var(--text-sm);
+  font-size: max(16px, var(--text-base));
   line-height: 1.5;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast),
               background-color var(--transition-slow);
@@ -1688,7 +1469,7 @@ a:hover { color: var(--color-accent-hover); }
 }
 
 [data-theme="dark"] .intro-screen {
-  background: #000000;
+  background: radial-gradient(circle at 50% 35%, #0B152C 0%, #07090F 70%, #05070C 100%);
 }
 
 .intro-badge {
@@ -1698,7 +1479,7 @@ a:hover { color: var(--color-accent-hover); }
   font-weight: 600;
   text-transform: uppercase;
   color: var(--color-blue);
-  background: rgba(215, 231, 245, 0.55);
+  background: rgba(219, 234, 254, 0.75);
   padding: 6px 18px;
   border-radius: var(--radius-full);
   border: 1px solid var(--color-border);
@@ -1707,30 +1488,30 @@ a:hover { color: var(--color-accent-hover); }
 }
 
 [data-theme="dark"] .intro-badge {
-  color: #60a5fa;
-  background: rgba(96, 165, 250, 0.08);
-  border-color: rgba(96, 165, 250, 0.2);
-  box-shadow: 0 0 16px rgba(96, 165, 250, 0.2);
+  color: #60A5FA;
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(96, 165, 250, 0.28);
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.24);
 }
 
 [data-theme="dark"] .intro-logo-mark {
-  background: linear-gradient(135deg, #0a1a0f 0%, #0f2318 100%);
-  color: #3B82F6;
-  border-color: rgba(59, 130, 246, 0.3);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), 0 0 20px rgba(59, 130, 246, 0.2);
+  background: linear-gradient(135deg, #0D1B3E 0%, #152C5E 100%);
+  color: #60A5FA;
+  border-color: rgba(59, 130, 246, 0.38);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75), 0 0 24px rgba(59, 130, 246, 0.28);
 }
 
 .intro-logo-mark {
   width: 76px;
   height: 76px;
-  background: linear-gradient(135deg, var(--color-accent-light) 0%, #BFE0CD 100%);
-  color: var(--color-accent);
-  border: 1px solid rgba(79, 115, 95, 0.25);
+  background: linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%);
+  color: #2563EB;
+  border: 1px solid rgba(59, 130, 246, 0.28);
   border-radius: var(--radius-2xl);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 12px 32px rgba(79, 115, 95, 0.15);
+  box-shadow: 0 12px 32px rgba(37, 99, 235, 0.18);
   animation: intro-logo 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both;
 }
 
@@ -2197,12 +1978,12 @@ button,
   background-color: #2F4B3C;
 }
 
-/* Dark mode & 3D Residency View adjustments: Vivid Emerald */
+/* Dark mode & 3D Residency View adjustments: Vivid Electric Blue */
 [data-theme="dark"] .precision-cursor-dot,
 .residency-3d-overlay ~ * .precision-cursor-dot,
 body:has(.residency-3d-overlay) .precision-cursor-dot {
   background-color: #3B82F6;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.85);
 }
 
 [data-theme="dark"] .precision-cursor-ring,
@@ -2215,8 +1996,8 @@ body:has(.residency-3d-overlay) .precision-cursor-ring {
 [data-theme="dark"] .precision-cursor-ring.hovered,
 body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
   border-color: #93C5FD;
-  background-color: rgba(59, 130, 246, 0.12);
-  box-shadow: 0 0 18px rgba(52, 211, 153, 0.5);
+  background-color: rgba(59, 130, 246, 0.14);
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.55);
 }
 
 /* User profile button and dialog */
@@ -2256,19 +2037,19 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
 }
 
 /* ============================================================
-   3D RESIDENCY HOLOGRAPH & APPLIANCES VIEW
+   3D RESIDENCY HOLOGRAPH & APPLIANCES VIEW — FULL BLUE EDITION
    ============================================================ */
 .residency-3d-overlay {
   position: fixed;
   inset: 0;
   z-index: 99999;
-  background: radial-gradient(circle at 50% 50%, #03140c 0%, #010704 60%, #000000 100%);
+  background: radial-gradient(circle at 50% 48%, #071633 0%, #030917 58%, #02050D 100%);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
   user-select: none;
-  animation: residency-enter 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: residency-enter 0.45s cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 @keyframes residency-enter {
@@ -2295,7 +2076,7 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, transparent 65%, rgba(0, 0, 0, 0.65) 100%);
+  background: radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.04) 20%, rgba(2, 6, 18, 0.72) 100%);
 }
 
 .residency-appliances-strip {
@@ -2325,14 +2106,14 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
   gap: 5px;
   padding: 4px 10px;
   border-radius: var(--radius-full);
-  background: rgba(6, 30, 20, 0.75);
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(11, 23, 51, 0.82);
+  border: 1px solid rgba(59, 130, 246, 0.42);
   color: #BFDBFE;
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 500;
   backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 14px rgba(3, 10, 28, 0.55);
 }
 
 .tag-icon {
@@ -2354,23 +2135,24 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
   align-items: center;
   gap: var(--space-3);
   padding: 8px 18px;
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.4);
   border-radius: var(--radius-full);
   backdrop-filter: blur(12px);
-  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.15);
+  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.2);
 }
 
-.pulsing-green-dot {
+.pulsing-green-dot,
+.pulsing-blue-dot {
   width: 9px;
   height: 9px;
   background: #3B82F6;
   border-radius: 50%;
   box-shadow: 0 0 10px #93C5FD, 0 0 20px #3B82F6;
-  animation: green-dot-pulse 1.8s infinite ease-in-out;
+  animation: blue-dot-pulse 1.8s infinite ease-in-out;
 }
 
-@keyframes green-dot-pulse {
+@keyframes blue-dot-pulse {
   0%, 100% {
     transform: scale(1);
     opacity: 1;
@@ -2410,8 +2192,8 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
   font-weight: 600;
   letter-spacing: 0.03em;
   color: #ffffff;
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.85) 0%, rgba(5, 150, 105, 0.95) 100%);
-  border: 1px solid rgba(52, 211, 153, 0.6);
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.92) 0%, rgba(29, 78, 216, 0.98) 100%);
+  border: 1px solid rgba(147, 197, 253, 0.55);
   border-radius: var(--radius-full);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 24px rgba(59, 130, 246, 0.45);
   backdrop-filter: blur(12px);
@@ -2420,10 +2202,10 @@ body:has(.residency-3d-overlay) .precision-cursor-ring.hovered {
 }
 
 .residency-back-home-btn:hover {
-  background: linear-gradient(135deg, #3B82F6 0%, #047857 100%);
+  background: linear-gradient(135deg, #3B82F6 0%, #1E40AF 100%);
   border-color: #93C5FD;
   transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 32px rgba(59, 130, 246, 0.6);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 32px rgba(59, 130, 246, 0.65);
 }
 
 .residency-back-home-btn:active {
