@@ -3,6 +3,8 @@
 // Inspired by Apple HomeKit, Rivian/Tesla Automotive UI & B&O
 // ============================================================
 
+import { MOTION_SPRINGS } from './motion';
+
 export type SpatialModeId = 'morning' | 'focus' | 'cinema' | 'eco' | 'party';
 
 export interface SpatialModeConfig {
@@ -158,29 +160,15 @@ export const SPATIAL_MODES: Record<SpatialModeId, SpatialModeConfig> = {
   },
 };
 
-// Physics spring transitions for Framer Motion
+// Physics spring transitions synchronized with the shared motion system
 export const SPRING_TRANSITIONS = {
-  crisp: {
-    type: 'spring',
-    stiffness: 420,
-    damping: 32,
-    mass: 0.8,
-  },
-  smooth: {
-    type: 'spring',
-    stiffness: 260,
-    damping: 26,
-    mass: 1.0,
-  },
+  crisp: MOTION_SPRINGS.snappy,
+  smooth: MOTION_SPRINGS.gentle,
   bouncy: {
     type: 'spring',
     stiffness: 340,
     damping: 20,
     mass: 0.9,
   },
-  morphPill: {
-    type: 'spring',
-    stiffness: 500,
-    damping: 38,
-  },
+  morphPill: MOTION_SPRINGS.pill,
 } as const;
