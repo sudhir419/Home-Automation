@@ -1,6 +1,6 @@
 // Home Automation PWA Service Worker — Safe Offline Shell
 // Strictly bypasses caching for live API, telemetry, and device-control endpoints
-const CACHE_NAME = 'home-auto-v3';
+const CACHE_NAME = 'home-auto-v4';
 
 const STATIC_ASSETS = [
   '/',
