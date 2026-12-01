@@ -58,6 +58,6 @@ export const MATRIX_CONFIG: MatrixBackgroundConfig = {
   pointerFollowSpeed: 13.5,
   nodeSpringSpeed: 14.0,
   maxDevicePixelRatio: 2,
-  resizeDebounceMs: 90,
+  resizeDebounceMs: 40,
   maxNodes: 2400,
 };

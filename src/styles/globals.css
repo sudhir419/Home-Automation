@@ -415,10 +415,13 @@ a:hover { color: var(--color-accent-hover); }
 /* Main content */
 .main-content {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   margin-left: 240px;
   margin-top: 64px;
   padding: var(--space-8) var(--space-8);
   min-height: calc(100dvh - 64px);
+  overflow-x: hidden;
   transition: margin-left var(--transition-panel);
 }
 

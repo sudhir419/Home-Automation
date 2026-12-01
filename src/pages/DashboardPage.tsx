@@ -204,11 +204,11 @@ export default function DashboardPage() {
           className="mobile-quick-actions quick-actions-scroll"
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             gap: 'var(--space-2)',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
             paddingBottom: 'var(--space-1)',
             marginBottom: 'var(--space-5)',
+            maxWidth: '100%',
           }}
         >
           <button
