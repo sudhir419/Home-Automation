@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -8,23 +8,36 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="HomeAuto" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Home Automation — Bluetooth Smart Living System" />
     <meta name="theme-color" content="#3B82F6" />
     <title>Home Automation — Smart Living</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
     <script>
       (function() {
         try {
           var stored = JSON.parse(localStorage.getItem('home-automation-state') || '{}');
-          var theme = stored?.state?.preferences?.theme || 'system';
+          var theme = stored?.state?.preferences?.theme || 'dark';
           if (theme === 'system') {
             theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           }
           document.documentElement.setAttribute('data-theme', theme);
-        } catch(e) {}
+        } catch(e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
       })();
     </script>
     <link rel="manifest" href="./manifest.json" />
@@ -49,8 +62,10 @@
         window.dispatchEvent(new CustomEvent('pwa-install-ready'));
       });
     </script>
-    <script type="module" crossorigin src="./assets/index-NT5_7b90.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DqZrU1cl.css">
+    <script type="module" crossorigin src="./assets/index-CFSwzQQd.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-react-mkq6HSGl.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-motion-DIsi1Ipe.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DbAF2dA1.css">
   </head>
   <body>
     <div id="root"></div>

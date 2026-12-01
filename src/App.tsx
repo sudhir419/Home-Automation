@@ -6,7 +6,6 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { MotionConfig } from 'framer-motion';
 import AppShell from './components/AppShell';
 import IntroScreen from './components/IntroScreen';
-import Residency3DView from './components/Residency3DView';
 import ToastContainer from './components/ToastContainer';
 import CustomCursor from './components/CustomCursor';
 import { SkeletonShimmer } from './components/motion/MotionPrimitives';
@@ -14,6 +13,9 @@ import { useTheme } from './hooks/useTheme';
 import { useAppStore } from './store/appStore';
 import { apiClient } from './services/api/apiClient';
 import { showToast } from './hooks/useToast';
+
+// Lazy-loaded 3D stage & route pages for fast initial render & code-splitting
+const Residency3DView = lazy(() => import('./components/Residency3DView'));
 
 // Lazy-loaded route pages for optimal initial load performance
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -88,10 +90,18 @@ export default function App() {
       )}
 
       {appStage === 'residency3d' && (
-        <Residency3DView
-          onBackToHome={() => setAppStage('dashboard')}
-          onBackToIntro={() => setAppStage('intro')}
-        />
+        <Suspense
+          fallback={
+            <div className="residency-3d-overlay" style={{ alignItems: 'center', justifyContent: 'center' }}>
+              <SkeletonShimmer width={220} height={220} borderRadius="50%" />
+            </div>
+          }
+        >
+          <Residency3DView
+            onBackToHome={() => setAppStage('dashboard')}
+            onBackToIntro={() => setAppStage('intro')}
+          />
+        </Suspense>
       )}
 
       {appStage === 'dashboard' && (

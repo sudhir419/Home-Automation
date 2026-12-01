@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid';
 import { db } from '../database/index.js';
 
 export class ActivityService {
@@ -8,8 +9,14 @@ export class ActivityService {
     );
   }
 
-  public async logEvent(category: string, level: string, title: string, detail: string | null = null, isHardwareConfirmed: boolean = false) {
-    const id = `act-${Date.now()}`;
+  public async logEvent(
+    category: string,
+    level: string,
+    title: string,
+    detail: string | null = null,
+    isHardwareConfirmed: boolean = false
+  ) {
+    const id = `act-${uuidv4()}`;
     await db.run(
       'INSERT INTO activity_logs (id, category, level, title, detail, is_hardware_confirmed) VALUES (?, ?, ?, ?, ?, ?)',
       [id, category, level, title, detail, isHardwareConfirmed ? 1 : 0]

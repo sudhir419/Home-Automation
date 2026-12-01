@@ -14,25 +14,22 @@ async function bootstrap() {
   console.log('   CENTRALIZED SMART HOME AUTOMATION BACKEND (ESP32-WROOM-32)  ');
   console.log('===============================================================\n');
 
-  // 1. Initialize Database
+  // 1. Initialize SQLite Schema & Seed Data
   await db.initSchema();
 
-  // 2. Start Embedded MQTT Broker (Port 1883)
+  // 2. Start Embedded MQTT Broker (non-fatal if external/port restricted)
+  let brokerServer = null;
   if (config.mqttEmbedded) {
-    try {
-      await startEmbeddedBroker();
-    } catch (e: any) {
-      console.warn('Continuing without embedded broker:', e.message);
-    }
+    brokerServer = await startEmbeddedBroker();
   }
 
-  // 3. Connect Backend MQTT Client
+  // 3. Connect Backend MQTT Client (non-blocking)
   await mqttManager.init();
 
   // 4. Create Express & HTTP Server
   const app = express();
   app.use(cors({ origin: '*' }));
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' }));
 
   // Mount API router
   app.use('/api', apiRouter);
@@ -42,6 +39,7 @@ async function bootstrap() {
     res.json({
       status: 'HEALTHY',
       controller: 'esp32-main-01',
+      mqttConnected: mqttManager.isConnected(),
       wsClients: wsHub.getConnectedCount(),
       timestamp: new Date().toISOString(),
     });
@@ -59,9 +57,25 @@ async function bootstrap() {
   server.listen(config.port, config.host, () => {
     console.log(`\n🚀 Backend REST API running at: http://${config.host}:${config.port}/api`);
     console.log(`🌐 WebSocket Server live at:   ws://${config.host}:${config.port}/ws`);
-    console.log(`📡 MQTT Broker running at:     tcp://0.0.0.0:${config.mqttBrokerPort}`);
+    if (brokerServer) {
+      console.log(`📡 MQTT Broker running at:     tcp://0.0.0.0:${config.mqttBrokerPort}`);
+    }
     console.log('===============================================================\n');
   });
+
+  const shutdown = () => {
+    console.log('\n🛑 Gracefully shutting down backend...');
+    scheduleService.stop();
+    mqttManager.close();
+    wsHub.close();
+    brokerServer?.close();
+    (server as any).closeAllConnections?.();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 300).unref();
+  };
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 bootstrap().catch((err) => {

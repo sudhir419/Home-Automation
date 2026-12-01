@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { v4 as uuidv4 } from 'uuid';
 import { db } from '../database/index.js';
 import { deviceService } from './deviceService.js';
 import { wsHub } from '../websocket/server.js';
@@ -10,12 +11,15 @@ export class ScheduleService {
             await this.evaluateSchedules();
         });
     }
+    stop() {
+        this.cronJob?.stop();
+    }
     async evaluateSchedules() {
         const now = new Date();
         const currentHours = String(now.getHours()).padStart(2, '0');
         const currentMinutes = String(now.getMinutes()).padStart(2, '0');
         const currentTimeStr = `${currentHours}:${currentMinutes}`;
-        const currentDay = now.getDay(); // 0 = Sun ... 6 = Sat
+        const currentDay = now.getDay();
         try {
             const activeSchedules = await db.all('SELECT * FROM schedules WHERE enabled = 1 AND time = ?', [currentTimeStr]);
             for (const sched of activeSchedules) {
@@ -39,17 +43,15 @@ export class ScheduleService {
                 let successCount = 0;
                 for (const devId of deviceIds) {
                     try {
-                        await deviceService.controlDevice(devId, sched.action);
+                        await deviceService.controlDevice(devId, sched.action, true);
                         successCount++;
                     }
                     catch (err) {
                         console.error(`Error executing schedule on device ${devId}:`, err.message);
                     }
                 }
-                // Record execution history
-                await db.run('INSERT INTO schedule_history (id, schedule_id, status, device_count, result_summary) VALUES (?, ?, ?, ?, ?)', [`sh-${Date.now()}`, sched.id, successCount > 0 ? 'SUCCESS' : 'FAILED', deviceIds.length, `${successCount}/${deviceIds.length} devices triggered`]);
-                // Record activity log
-                await db.run('INSERT INTO activity_logs (id, category, level, title, detail, is_hardware_confirmed) VALUES (?, ?, ?, ?, ?, ?)', [`act-${Date.now()}`, 'schedule', 'success', `Schedule Triggered: ${sched.name}`, `${successCount} device(s) actuated via ESP32`, 1]);
+                await db.run('INSERT INTO schedule_history (id, schedule_id, status, device_count, result_summary) VALUES (?, ?, ?, ?, ?)', [`sh-${uuidv4()}`, sched.id, successCount > 0 ? 'SUCCESS' : 'FAILED', deviceIds.length, `${successCount}/${deviceIds.length} devices triggered`]);
+                await db.run('INSERT INTO activity_logs (id, category, level, title, detail, is_hardware_confirmed) VALUES (?, ?, ?, ?, ?, ?)', [`act-${uuidv4()}`, 'schedule', 'success', `Schedule Triggered: ${sched.name}`, `${successCount} device(s) actuated`, 1]);
                 wsHub.broadcast({
                     type: 'SCHEDULE_TRIGGERED',
                     scheduleId: sched.id,
@@ -59,7 +61,7 @@ export class ScheduleService {
             }
         }
         catch (err) {
-            console.error('Error in schedule evaluation:', err);
+            console.error('Error in schedule evaluation:', err.message);
         }
     }
     async getAllSchedules() {
@@ -68,14 +70,52 @@ export class ScheduleService {
             ...r,
             deviceIds: JSON.parse(r.device_ids_json || '[]'),
             days: JSON.parse(r.days_json || '[]'),
+            endTime: r.end_time,
+            startDate: r.start_date,
+            endDate: r.end_date,
             enabled: r.enabled === 1,
         }));
     }
     async createSchedule(data) {
-        const id = `sched-${Date.now()}`;
-        await db.run(`INSERT INTO schedules (id, name, device_ids_json, action, time, repeat, days_json, enabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`, [id, data.name, JSON.stringify(data.deviceIds), data.action, data.time, data.repeat, JSON.stringify(data.days)]);
-        return { id, ...data, enabled: true };
+        const id = `sched-${uuidv4().slice(0, 8)}`;
+        const enabledInt = data.enabled === false ? 0 : 1;
+        await db.run(`INSERT INTO schedules (id, name, device_ids_json, action, time, end_time, repeat, days_json, start_date, end_date, enabled)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+            id,
+            data.name,
+            JSON.stringify(data.deviceIds),
+            data.action,
+            data.time,
+            data.endTime || null,
+            data.repeat,
+            JSON.stringify(data.days),
+            data.startDate || null,
+            data.endDate || null,
+            enabledInt,
+        ]);
+        return { id, ...data, enabled: enabledInt === 1 };
+    }
+    async updateSchedule(id, data) {
+        const existing = await db.get('SELECT * FROM schedules WHERE id = ?', [id]);
+        if (!existing)
+            throw new Error('Schedule not found');
+        await db.run(`UPDATE schedules
+       SET name = ?, device_ids_json = ?, action = ?, time = ?, end_time = ?, repeat = ?, days_json = ?, start_date = ?, end_date = ?, enabled = ?
+       WHERE id = ?`, [
+            data.name ?? existing.name,
+            data.deviceIds ? JSON.stringify(data.deviceIds) : existing.device_ids_json,
+            data.action ?? existing.action,
+            data.time ?? existing.time,
+            data.endTime !== undefined ? data.endTime : existing.end_time,
+            data.repeat ?? existing.repeat,
+            data.days ? JSON.stringify(data.days) : existing.days_json,
+            data.startDate !== undefined ? data.startDate : existing.start_date,
+            data.endDate !== undefined ? data.endDate : existing.end_date,
+            data.enabled !== undefined ? (data.enabled ? 1 : 0) : existing.enabled,
+            id,
+        ]);
+        const updated = await this.getAllSchedules();
+        return updated.find((s) => s.id === id);
     }
     async toggleSchedule(id) {
         const sched = await db.get('SELECT enabled FROM schedules WHERE id = ?', [id]);
@@ -86,6 +126,7 @@ export class ScheduleService {
         return { id, enabled: newState === 1 };
     }
     async deleteSchedule(id) {
+        await db.run('DELETE FROM schedule_history WHERE schedule_id = ?', [id]);
         await db.run('DELETE FROM schedules WHERE id = ?', [id]);
         return { success: true, id };
     }

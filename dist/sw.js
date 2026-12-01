@@ -1,5 +1,6 @@
-// Home Automation PWA Service Worker
-const CACHE_NAME = 'home-auto-v2';
+// Home Automation PWA Service Worker — Safe Offline Shell
+// Strictly bypasses caching for live API, telemetry, and device-control endpoints
+const CACHE_NAME = 'home-auto-v3';
 
 const STATIC_ASSETS = [
   '/',
@@ -7,7 +8,7 @@ const STATIC_ASSETS = [
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/icon.svg'
+  '/icon.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,35 +36,42 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for navigation, stale-while-revalidate for assets
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-
-  // Skip non-GET requests and non-http(s) schemes (e.g. chrome-extension)
   if (req.method !== 'GET' || !req.url.startsWith('http')) {
     return;
   }
 
-  // Handle SPA navigation requests
+  const url = new URL(req.url);
+
+  // Never cache live API, health, WebSocket, or backend port requests
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/health') ||
+    url.pathname.startsWith('/ws') ||
+    url.port === '5001'
+  ) {
+    return;
+  }
+
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => {
-        return caches.match('/index.html') || caches.match('/');
-      })
+      fetch(req).catch(() => caches.match('/index.html') || caches.match('/'))
     );
     return;
   }
 
-  // Assets and scripts: cache falling back to network
   event.respondWith(
     caches.match(req).then((cachedResponse) => {
-      const fetchPromise = fetch(req).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return networkResponse;
-      }).catch(() => cachedResponse);
+      const fetchPromise = fetch(req)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => cachedResponse);
 
       return cachedResponse || fetchPromise;
     })

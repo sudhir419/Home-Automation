@@ -133,6 +133,40 @@ export class ApiClient {
     return await res.json();
   }
 
+  public async createDevice(device: any): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(device),
+    });
+    return await res.json();
+  }
+
+  public async updateDevice(id: string, patch: any): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/devices/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    return await res.json();
+  }
+
+  public async deleteDevice(id: string): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/devices/${id}`, {
+      method: 'DELETE',
+    });
+    return await res.json();
+  }
+
+  public async activateSmartMode(modeId: string, demoMode: boolean = true): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/smart-modes/${modeId}/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ demoMode }),
+    });
+    return await res.json();
+  }
+
   public async controlDevice(deviceId: string, action: 'on' | 'off', demoMode: boolean = false): Promise<DeviceControlResponse> {
     const res = await fetch(`${API_BASE_URL}/devices/${deviceId}/control`, {
       method: 'POST',

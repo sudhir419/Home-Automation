@@ -7,7 +7,7 @@
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#000000",
+  "background_color": "#07090F",
   "theme_color": "#3B82F6",
   "orientation": "portrait-primary",
   "categories": ["utilities", "lifestyle"],

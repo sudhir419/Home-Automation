@@ -46,5 +46,12 @@ export class WebSocketHub {
     getConnectedCount() {
         return this.clients.size;
     }
+    close() {
+        for (const client of this.clients) {
+            client.terminate();
+        }
+        this.clients.clear();
+        this.wss?.close();
+    }
 }
 export const wsHub = new WebSocketHub();
