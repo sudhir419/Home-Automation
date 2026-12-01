@@ -23,11 +23,10 @@ export const SpatialAmbientMesh = memo(function SpatialAmbientMesh({ activeMode 
         pointerEvents: 'none',
         zIndex: 0,
         overflow: 'hidden',
-        background: currentMode.canvasBg,
-        transition: 'background-color 0.8s cubic-bezier(0.16, 1, 0.3, 1)',
+        background: 'transparent',
       }}
     >
-      {/* Static Pre-blurred Container — will-change transform isolates GPU compositing */}
+      {/* Static Pre-blurred Container — subtle translucent mode aura over MatrixBackground */}
       <div
         style={{
           position: 'absolute',
@@ -36,6 +35,7 @@ export const SpatialAmbientMesh = memo(function SpatialAmbientMesh({ activeMode 
           WebkitFilter: 'blur(75px)',
           willChange: 'transform',
           transform: 'translate3d(0, 0, 0)',
+          opacity: 0.55,
         }}
       >
         <AnimatePresence mode="popLayout">
@@ -137,19 +137,6 @@ export const SpatialAmbientMesh = memo(function SpatialAmbientMesh({ activeMode 
           />
         )}
       </AnimatePresence>
-
-      {/* Micro-dot spatial matrix grid */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-          opacity: 0.6,
-          maskImage: 'radial-gradient(ellipse at 50% 50%, black 40%, transparent 80%)',
-          WebkitMaskImage: 'radial-gradient(ellipse at 50% 50%, black 40%, transparent 80%)',
-        }}
-      />
     </div>
   );
 });

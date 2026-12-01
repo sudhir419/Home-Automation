@@ -219,6 +219,8 @@ a:hover { color: var(--color-accent-hover); }
    =========================== */
 
 .app-shell {
+  position: relative;
+  z-index: 1;
   display: flex;
   min-height: 100dvh;
 }
@@ -1469,7 +1471,7 @@ a:hover { color: var(--color-accent-hover); }
 }
 
 [data-theme="dark"] .intro-screen {
-  background: radial-gradient(circle at 50% 35%, #0B152C 0%, #07090F 70%, #05070C 100%);
+  background: radial-gradient(circle at 50% 35%, rgba(13, 22, 46, 0.72) 0%, rgba(10, 15, 29, 0.78) 70%, rgba(7, 11, 22, 0.84) 100%);
 }
 
 .intro-badge {

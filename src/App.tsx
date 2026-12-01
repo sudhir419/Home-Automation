@@ -6,6 +6,7 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { MotionConfig } from 'framer-motion';
 import AppShell from './components/AppShell';
 import IntroScreen from './components/IntroScreen';
+import MatrixBackground from './components/MatrixBackground';
 import ToastContainer from './components/ToastContainer';
 import CustomCursor from './components/CustomCursor';
 import { SkeletonShimmer } from './components/motion/MotionPrimitives';
@@ -85,6 +86,8 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={preferences.reducedMotion ? 'always' : 'user'}>
+      <MatrixBackground />
+
       {appStage === 'intro' && (
         <IntroScreen onDone={() => setAppStage('residency3d')} />
       )}
