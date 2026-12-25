@@ -131,8 +131,8 @@
   - Rebuilt `RotaryThermostatDial.tsx` (measured vs target temp, 270° clamp, Pointer capture/cancel, commit-on-release, 44x44 `+/-` steps, direct numeric entry, C/F formatting, ARIA slider keys).
   - Rebuilt `SpatialDimmerCard.tsx` (independent 44x44 switch vs dedicated dimmer track, commit-on-release, Kelvin/RGB/daylight preview swatches, WCAG AA contrast scrim, long-press delete).
   - Upgraded `SpatialTelemetryHub.tsx` (roving-focus `tablist` room switcher, bounded trapezoidal kWh energy integration skipping gaps `> 5 min`, collapsible data table, single-shot gate lock pulse, pausable Party equalizer) and lazy-loaded `FloorplanView.tsx` (`React.lazy` chunk).
-- **Slice 4 & 5 (WCAG 2.2 AA, Unit Tests & Local Verification):**
-  - Added skip-link and `<main>` landmark focus target in `AppShell.tsx`, fixed `:focus:not(:focus-visible)` in `src/styles/globals.css`, added `useDialogA11y` focus-trap/Escape/restore in `DeviceModal.tsx` and `UserProfileModal.tsx`, and added unit test suite `tests/capabilities.test.ts` + `tsconfig.test.json`.
+- **Slice 4 & 5 (WCAG 2.2 AA, Mobile Wrap Fix, Unit Tests & Production Sync):**
+  - Added skip-link and `<main>` landmark focus target in `AppShell.tsx`, fixed `:focus:not(:focus-visible)` in `src/styles/globals.css`, enforced single-column full-width `.mobile-device-grid` + wrapped `SpatialModeDock` / `SpatialTelemetryHub` pills at `390px`, added `useDialogA11y` focus-trap/Escape/restore in `DeviceModal.tsx` and `UserProfileModal.tsx`, bumped SW to `home-auto-v7`, and added unit test suite `tests/capabilities.test.ts` + `tsconfig.test.json`.
 
 ### Observed Verification Results
 - `npm test`: **10/10 tests passed** (`42.9ms`).
