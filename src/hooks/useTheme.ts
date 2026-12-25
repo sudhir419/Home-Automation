@@ -1,32 +1,41 @@
 // ============================================================
-// THEME HOOK
+// THEME HOOK — Synchronous resolved theme + OS listener
 // ============================================================
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppStore } from '../store/appStore';
+
+function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
 
 export function useTheme() {
   const theme = useAppStore((s) => s.preferences.theme);
   const setPreference = useAppStore((s) => s.setPreference);
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemPrefersDark);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'system') {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      const apply = () => root.setAttribute('data-theme', mq.matches ? 'dark' : 'light');
-      apply();
-      mq.addEventListener('change', apply);
-      return () => mq.removeEventListener('change', apply);
-    } else {
-      root.setAttribute('data-theme', theme);
-    }
-  }, [theme]);
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isDark = theme === 'system' ? systemDark : theme === 'dark';
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  }, [isDark]);
 
   const toggle = () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    setPreference('theme', current === 'dark' ? 'light' : 'dark');
+    setPreference('theme', isDark ? 'light' : 'dark');
   };
 
-  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-
-  return { theme, setTheme: (t: 'light' | 'dark' | 'system') => setPreference('theme', t), toggle, isDark };
+  return {
+    theme,
+    setTheme: (t: 'light' | 'dark' | 'system') => setPreference('theme', t),
+    toggle,
+    isDark,
+  };
 }

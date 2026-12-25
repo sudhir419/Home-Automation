@@ -378,24 +378,43 @@ export const useAppStore = create<AppState>()(
       },
 
       addDevice: (device) => {
+        const isDemo = get().preferences.demoMode;
         const newDevice: Device = {
           ...device,
-          id: newId(),
-          confirmedState: 'unknown',
+          id: `${isDemo ? 'demo-' : ''}${newId()}`,
+          confirmedState: isDemo && device.support === 'demo' ? 'off' : 'unknown',
           pendingState: null,
           errorMessage: null,
           lastConfirmedAt: null,
           scheduleIds: [],
           addedAt: nowIso(),
         };
-        set((s) => ({
-          devices: [...s.devices, newDevice],
-          rooms: s.rooms.map((r) =>
-            r.id === newDevice.roomId
-              ? { ...r, deviceIds: [...r.deviceIds, newDevice.id] }
-              : r
-          ),
-        }));
+
+        if (isDemo) {
+          set((s) => {
+            const nextSnap: DemoSnapshot = {
+              ...s.demoSnapshot,
+              devices: [...s.demoSnapshot.devices, newDevice],
+              rooms: s.demoSnapshot.rooms.map((r) =>
+                r.id === newDevice.roomId
+                  ? { ...r, deviceIds: [...r.deviceIds, newDevice.id] }
+                  : r
+              ),
+            };
+            demoAdapter.saveSnapshot(nextSnap);
+            return { demoSnapshot: nextSnap };
+          });
+        } else {
+          set((s) => ({
+            devices: [...s.devices, newDevice],
+            rooms: s.rooms.map((r) =>
+              r.id === newDevice.roomId
+                ? { ...r, deviceIds: [...r.deviceIds, newDevice.id] }
+                : r
+            ),
+          }));
+        }
+
         get().addActivity({
           category: 'system',
           level: 'info',
@@ -406,23 +425,94 @@ export const useAppStore = create<AppState>()(
       },
 
       updateDevice: (id, patch) =>
-        set((s) => ({
-          devices: s.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)),
-        })),
+        set((s) => {
+          const inDemo = s.demoSnapshot.devices.some((d) => d.id === id);
+          if (inDemo) {
+            const prevDev = s.demoSnapshot.devices.find((d) => d.id === id);
+            const nextRoomId = patch.roomId ?? prevDev?.roomId;
+            const nextDevices = s.demoSnapshot.devices.map((d) =>
+              d.id === id ? { ...d, ...patch } : d
+            );
+            const nextRooms =
+              prevDev && nextRoomId && nextRoomId !== prevDev.roomId
+                ? s.demoSnapshot.rooms.map((r) => {
+                    if (r.id === prevDev.roomId) {
+                      return { ...r, deviceIds: r.deviceIds.filter((did) => did !== id) };
+                    }
+                    if (r.id === nextRoomId && !r.deviceIds.includes(id)) {
+                      return { ...r, deviceIds: [...r.deviceIds, id] };
+                    }
+                    return r;
+                  })
+                : s.demoSnapshot.rooms;
+            const nextSnap: DemoSnapshot = {
+              ...s.demoSnapshot,
+              devices: nextDevices,
+              rooms: nextRooms,
+            };
+            demoAdapter.saveSnapshot(nextSnap);
+            return { demoSnapshot: nextSnap };
+          }
+
+          const prevLive = s.devices.find((d) => d.id === id);
+          const nextLiveRoomId = patch.roomId ?? prevLive?.roomId;
+          const nextRooms =
+            prevLive && nextLiveRoomId && nextLiveRoomId !== prevLive.roomId
+              ? s.rooms.map((r) => {
+                  if (r.id === prevLive.roomId) {
+                    return { ...r, deviceIds: r.deviceIds.filter((did) => did !== id) };
+                  }
+                  if (r.id === nextLiveRoomId && !r.deviceIds.includes(id)) {
+                    return { ...r, deviceIds: [...r.deviceIds, id] };
+                  }
+                  return r;
+                })
+              : s.rooms;
+          return {
+            devices: s.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+            rooms: nextRooms,
+          };
+        }),
 
       removeDevice: (id) => {
-        const device = get().devices.find((d) => d.id === id);
-        set((s) => ({
-          devices: s.devices.filter((d) => d.id !== id),
-          rooms: s.rooms.map((r) => ({
-            ...r,
-            deviceIds: r.deviceIds.filter((did) => did !== id),
-          })),
-          schedules: s.schedules.map((sch) => ({
-            ...sch,
-            deviceIds: sch.deviceIds.filter((did) => did !== id),
-          })),
-        }));
+        const inDemo = get().demoSnapshot.devices.some((d) => d.id === id);
+        const device = inDemo
+          ? get().demoSnapshot.devices.find((d) => d.id === id)
+          : get().devices.find((d) => d.id === id);
+
+        if (inDemo) {
+          set((s) => {
+            const nextSnap: DemoSnapshot = {
+              ...s.demoSnapshot,
+              devices: s.demoSnapshot.devices.filter((d) => d.id !== id),
+              rooms: s.demoSnapshot.rooms.map((r) => ({
+                ...r,
+                deviceIds: r.deviceIds.filter((did) => did !== id),
+              })),
+            };
+            demoAdapter.saveSnapshot(nextSnap);
+            return {
+              demoSnapshot: nextSnap,
+              schedules: s.schedules.map((sch) => ({
+                ...sch,
+                deviceIds: sch.deviceIds.filter((did) => did !== id),
+              })),
+            };
+          });
+        } else {
+          set((s) => ({
+            devices: s.devices.filter((d) => d.id !== id),
+            rooms: s.rooms.map((r) => ({
+              ...r,
+              deviceIds: r.deviceIds.filter((did) => did !== id),
+            })),
+            schedules: s.schedules.map((sch) => ({
+              ...sch,
+              deviceIds: sch.deviceIds.filter((did) => did !== id),
+            })),
+          }));
+        }
+
         if (device) {
           get().addActivity({
             category: 'system',
@@ -618,3 +708,11 @@ export const useAppStore = create<AppState>()(
     }
   )
 );
+
+export function useActiveDevices(): Device[] {
+  return useAppStore((s) => (s.preferences.demoMode ? s.demoSnapshot.devices : s.devices));
+}
+
+export function useActiveRooms(): Room[] {
+  return useAppStore((s) => (s.preferences.demoMode ? s.demoSnapshot.rooms : s.rooms));
+}

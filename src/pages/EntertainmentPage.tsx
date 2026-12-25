@@ -2,11 +2,11 @@
 // ENTERTAINMENT PAGE
 // ============================================================
 import { Tv, Flame, Info, AlertTriangle } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
 
 export default function EntertainmentPage() {
-  const devices = useAppStore((s) => s.devices);
+  const devices = useActiveDevices();
   const tvs = devices.filter((d) => d.category === 'entertainment');
   const geysers = devices.filter((d) => d.category === 'water-heating');
   const outlets = devices.filter((d) => d.category === 'outlet');

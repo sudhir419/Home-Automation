@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import {
   X, Plus, Edit2, Lightbulb, Wind, Thermometer, Tv, Flame, Plug, Zap, Check, AlertCircle,
 } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useAppStore, useActiveRooms } from '../store/appStore';
 import type { Device, DeviceCategory, DeviceSupport } from '../models/types';
 import { showToast } from '../hooks/useToast';
 import { useDialogA11y } from '../hooks/useDialogA11y';
@@ -40,7 +40,7 @@ interface Props {
 
 export default function DeviceModal({ isOpen, onClose, mode, device }: Props) {
   const dialogRef = useDialogA11y(isOpen, onClose);
-  const rooms = useAppStore((s) => s.rooms);
+  const rooms = useActiveRooms();
   const addDevice = useAppStore((s) => s.addDevice);
   const updateDevice = useAppStore((s) => s.updateDevice);
 

@@ -2,11 +2,11 @@
 // CLIMATE PAGE
 // ============================================================
 import { Thermometer, Wind, Info, AlertTriangle } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
 
 export default function ClimatePage() {
-  const devices = useAppStore((s) => s.devices);
+  const devices = useActiveDevices();
   const acDevices = devices.filter((d) => d.category === 'climate');
   const fans = devices.filter((d) => d.category === 'fan');
 

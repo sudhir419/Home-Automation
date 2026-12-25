@@ -9,7 +9,7 @@ import {
   BarChart3, PieChart, AlertTriangle, Layers, Lightbulb,
   Wind, Thermometer, Tv, Flame, Plug, X, TrendingUp,
 } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices, useActiveRooms } from '../store/appStore';
 import { AnimatedNumber } from '../components/motion/MotionPrimitives';
 import {
   TimeFilter,
@@ -25,8 +25,8 @@ import type { DeviceCategory } from '../models/types';
 import { format } from 'date-fns';
 
 export default function ElectricityPage() {
-  const devices = useAppStore((s) => s.devices);
-  const rooms = useAppStore((s) => s.rooms);
+  const devices = useActiveDevices();
+  const rooms = useActiveRooms();
 
   // Filter states
   const [filter, setFilter] = useState<TimeFilter>('today');
@@ -38,6 +38,7 @@ export default function ElectricityPage() {
     kitchen: true,
     bathroom: true,
     study: true,
+    studio: true,
     outdoor: true,
   });
 

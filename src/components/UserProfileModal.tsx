@@ -1,6 +1,6 @@
 // Residence User Profile Modal
 import { ShieldCheck, Bluetooth, MapPin, KeyRound, X } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useAppStore, useActiveDevices, useActiveRooms } from '../store/appStore';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface Props {
@@ -10,8 +10,8 @@ interface Props {
 
 export default function UserProfileModal({ isOpen, onClose }: Props) {
   const dialogRef = useDialogA11y(isOpen, onClose);
-  const devices = useAppStore((s) => s.devices);
-  const rooms = useAppStore((s) => s.rooms);
+  const devices = useActiveDevices();
+  const rooms = useActiveRooms();
   const bluetooth = useAppStore((s) => s.bluetooth);
 
   if (!isOpen) return null;

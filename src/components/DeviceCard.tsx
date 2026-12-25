@@ -9,7 +9,7 @@ import {
   Edit2, Trash2,
 } from 'lucide-react';
 import type { Device } from '../models/types';
-import { useAppStore } from '../store/appStore';
+import { useAppStore, useActiveRooms } from '../store/appStore';
 import { useBluetooth } from '../services/bluetooth/useBluetooth';
 import { showToast } from '../hooks/useToast';
 import { MOTION_SPRINGS } from '../styles/motion';
@@ -35,7 +35,7 @@ interface Props {
 }
 
 export default function DeviceCard({ device, showRoom = true }: Props) {
-  const rooms = useAppStore((s) => s.rooms);
+  const rooms = useActiveRooms();
   const preferences = useAppStore((s) => s.preferences);
   const removeDevice = useAppStore((s) => s.removeDevice);
   const { sendDeviceCommand } = useBluetooth();

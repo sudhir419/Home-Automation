@@ -263,14 +263,14 @@ export default function MatrixBackground({
               desiredX = n.homeX + ringRadius * pStrength;
               desiredY = n.homeY;
             } else if (dist < ringRadius) {
-              // Spread interior nodes cleanly along an annular ring band around empty center
-              const pushTarget = ringRadius + (dist / ringRadius) * 20 * config.repulsionStrength;
+              // Spread interior nodes cleanly along a tight ring band around the cursor
+              const pushTarget = ringRadius + (dist / ringRadius) * 10 * config.repulsionStrength;
               const pushed = dist + (pushTarget - dist) * pStrength;
               desiredX = px + (dx / dist) * pushed;
               desiredY = py + (dy / dist) * pushed;
             } else {
               const featherRatio = 1 - (dist - ringRadius) / config.repulsionFeather;
-              const nudge = featherRatio * featherRatio * 18 * pStrength * config.repulsionStrength;
+              const nudge = featherRatio * featherRatio * 10 * pStrength * config.repulsionStrength;
               desiredX = n.homeX + (dx / dist) * nudge;
               desiredY = n.homeY + (dy / dist) * nudge;
             }
@@ -306,44 +306,46 @@ export default function MatrixBackground({
       }
 
       if (activeNodeIndices.length > 1 && pStrength > 0.01) {
-        ctx.lineWidth = 0.95;
+        ctx.lineWidth = 0.75;
         for (let k = 0; k < activeNodeIndices.length; k += linkStep) {
           const i = activeNodeIndices[k];
           const a = nodes[i];
           const agx = Math.floor(a.x * invCell);
           const agy = Math.floor(a.y * invCell);
-          const aWeight = Math.max(0.18, Math.min(1, a.displacement / 20));
+          const aWeight = Math.max(0.15, Math.min(1, a.displacement / 16));
+          let linksDrawnForNode = 0;
 
-          for (let oy = -1; oy <= 1; oy++) {
-            for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1 && linksDrawnForNode < 3; oy++) {
+            for (let ox = -1; ox <= 1 && linksDrawnForNode < 3; ox++) {
               const key = (agx + ox + 512) * 2048 + (agy + oy + 512);
               const bucket = spatialBuckets.get(key);
               if (!bucket) continue;
 
-              for (let m = 0; m < bucket.length; m++) {
+              for (let m = 0; m < bucket.length && linksDrawnForNode < 3; m++) {
                 const j = bucket[m];
                 if (j <= i) continue;
                 const b = nodes[j];
-                // At least one endpoint must be displaced or right at the halo boundary
-                if (a.displacement < 1.5 && b.displacement < 1.5) continue;
+                // Keep links clean & minimalist: only connect halo-perimeter nodes
+                if (a.displacement < 2.2 && b.displacement < 2.2) continue;
 
                 const dx = a.x - b.x;
                 const dy = a.y - b.y;
                 const dSq = dx * dx + dy * dy;
                 if (dSq > 0.1 && dSq < linkDistSq) {
                   const d = Math.sqrt(dSq);
-                  const bWeight = Math.max(0.18, Math.min(1, b.displacement / 20));
+                  const bWeight = Math.max(0.15, Math.min(1, b.displacement / 16));
                   const alpha =
                     (1 - d / linkDist) *
                     config.linkMaxAlpha *
                     pStrength *
-                    Math.min(1, (aWeight + bWeight) * 0.72);
+                    Math.min(1, (aWeight + bWeight) * 0.65);
                   if (alpha > 0.015) {
                     ctx.strokeStyle = `rgba(${themeColors.linkRgb}, ${alpha.toFixed(3)})`;
                     ctx.beginPath();
                     ctx.moveTo(a.x, a.y);
                     ctx.lineTo(b.x, b.y);
                     ctx.stroke();
+                    linksDrawnForNode++;
                   }
                 }
               }

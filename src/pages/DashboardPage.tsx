@@ -587,7 +587,10 @@ export default function DashboardPage() {
                 Schedules run only while this app is open.
               </div>
               {schedules.filter((s) => s.enabled).slice(0, 3).map((sched, idx, arr) => {
-                const devName = liveDevices.find((d) => d.id === sched.deviceIds[0])?.name ?? 'Device';
+                const devName =
+                  activeDevices.find((d) => d.id === sched.deviceIds[0])?.name ??
+                  liveDevices.find((d) => d.id === sched.deviceIds[0])?.name ??
+                  'Device';
                 const [h, m] = sched.time.split(':').map(Number);
                 const period = h >= 12 ? 'PM' : 'AM';
                 const h12 = h % 12 || 12;

@@ -16,6 +16,8 @@
     "src/models/demoSeed.ts",
     "src/services/demo/DemoAdapter.ts",
     "src/services/bluetooth/bleConfig.ts",
-    "src/styles/modes.ts"
+    "src/styles/modes.ts",
+    "src/styles/matrixConfig.ts",
+    "src/hooks/useToast.ts"
   ]
 }

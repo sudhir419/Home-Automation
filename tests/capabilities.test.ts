@@ -19,6 +19,8 @@ import {
 import { DEMO_STORAGE_KEY, IsolatedDemoAdapter } from '../src/services/demo/DemoAdapter';
 import { getBLEConfig, saveBLEConfig } from '../src/services/bluetooth/bleConfig';
 import { SPATIAL_MODES } from '../src/styles/modes';
+import { MATRIX_CONFIG } from '../src/styles/matrixConfig';
+import { showToast, subscribeToasts, dismissToast } from '../src/hooks/useToast';
 import type { Device } from '../src/models/types';
 
 // Minimal in-memory localStorage mock for Node test runtime
@@ -230,4 +232,32 @@ test('five spatial modes carry exact tuned spring constants', () => {
   assert.deepEqual(SPATIAL_MODES.cinema.spring, { type: 'spring', stiffness: 145, damping: 24, mass: 1.1 });
   assert.deepEqual(SPATIAL_MODES.eco.spring, { type: 'spring', stiffness: 225, damping: 30, mass: 1.05 });
   assert.deepEqual(SPATIAL_MODES.party.spring, { type: 'spring', stiffness: 300, damping: 27, mass: 0.9 });
+});
+
+test('matrix cursor config uses tighter halo radius and minimalist links', () => {
+  assert.ok(MATRIX_CONFIG.ringRadiusDesktop <= 90);
+  assert.ok(MATRIX_CONFIG.ringRadiusMobile <= 64);
+  assert.ok(MATRIX_CONFIG.linkDistance <= 70);
+  assert.ok(MATRIX_CONFIG.linkMaxAlpha <= 0.3);
+});
+
+test('toast store deduplicates identical rapid messages and bounds stack to 3', () => {
+  let latest: { id: string; message: string }[] = [];
+  const unsub = subscribeToasts((t) => {
+    latest = t;
+  });
+
+  showToast('Turned ON 4/4 lights', 'success', 50);
+  showToast('Turned ON 4/4 lights', 'success', 50);
+  showToast('Turned ON 4/4 lights', 'success', 50);
+  assert.equal(latest.length, 1);
+
+  showToast('Change 1', 'info', 50);
+  showToast('Change 2', 'info', 50);
+  showToast('Change 3', 'info', 50);
+  assert.equal(latest.length, 3);
+  assert.equal(latest[2].message, 'Change 3');
+
+  for (const item of [...latest]) dismissToast(item.id);
+  unsub();
 });

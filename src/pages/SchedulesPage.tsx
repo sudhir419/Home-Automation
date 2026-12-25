@@ -7,7 +7,7 @@ import {
   Plus, Trash2, Edit2, Power, Pause, Play,
   Calendar, AlertTriangle, X, Check,
 } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useAppStore, useActiveDevices } from '../store/appStore';
 import type { Schedule, RepeatFrequency, ScheduleAction } from '../models/types';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -48,7 +48,7 @@ const EMPTY_FORM: FormState = {
 
 export default function SchedulesPage() {
   const schedules = useAppStore((s) => s.schedules);
-  const devices = useAppStore((s) => s.devices);
+  const devices = useActiveDevices();
   const addSchedule = useAppStore((s) => s.addSchedule);
   const updateSchedule = useAppStore((s) => s.updateSchedule);
   const deleteSchedule = useAppStore((s) => s.deleteSchedule);

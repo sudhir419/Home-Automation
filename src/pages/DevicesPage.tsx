@@ -3,7 +3,7 @@
 // ============================================================
 import { useState, useMemo } from 'react';
 import { Search, Plus, Filter } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
 import DeviceModal from '../components/DeviceModal';
 import type { DeviceCategory } from '../models/types';
@@ -27,7 +27,7 @@ const SUPPORT_FILTERS = [
 ];
 
 export default function DevicesPage() {
-  const devices = useAppStore((s) => s.devices);
+  const devices = useActiveDevices();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<DeviceCategory | 'all'>('all');
   const [support, setSupport] = useState('all');

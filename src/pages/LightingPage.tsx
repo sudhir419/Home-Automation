@@ -2,11 +2,11 @@
 // LIGHTING PAGE
 // ============================================================
 import { Lightbulb, Info } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
 
 export default function LightingPage() {
-  const devices = useAppStore((s) => s.devices);
+  const devices = useActiveDevices();
   const lights = devices.filter((d) => d.category === 'lighting');
   const supported = lights.filter((d) => d.support === 'supported');
   const others = lights.filter((d) => d.support !== 'supported');

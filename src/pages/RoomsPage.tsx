@@ -6,7 +6,7 @@ import {
   Sofa, BedDouble, UtensilsCrossed, Bath, BookOpen, TreePine,
   Layers, ChevronRight, Lightbulb, Wind, Zap,
 } from 'lucide-react';
-import { useAppStore } from '../store/appStore';
+import { useActiveDevices, useActiveRooms } from '../store/appStore';
 import DeviceCard from '../components/DeviceCard';
 
 const ROOM_ICONS: Record<string, React.ElementType> = {
@@ -14,8 +14,8 @@ const ROOM_ICONS: Record<string, React.ElementType> = {
 };
 
 export default function RoomsPage() {
-  const rooms = useAppStore((s) => s.rooms);
-  const devices = useAppStore((s) => s.devices);
+  const rooms = useActiveRooms();
+  const devices = useActiveDevices();
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
 
   const selected = rooms.find((r) => r.id === selectedRoom);
