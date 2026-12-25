@@ -50,22 +50,44 @@ export default function App() {
   useTheme();
 
   const preferences = useAppStore((s) => s.preferences);
-  const [appStage, setAppStage] = useState<'intro' | 'residency3d' | 'dashboard'>('intro');
+  const hasDeepLinkRoute =
+    typeof window !== 'undefined' &&
+    Boolean(window.location.hash) &&
+    window.location.hash !== '#/' &&
+    window.location.hash !== '#';
+
+  const [appStage, setAppStage] = useState<'intro' | 'residency3d' | 'dashboard'>(() =>
+    hasDeepLinkRoute || !preferences.showIntro ? 'dashboard' : 'intro'
+  );
 
   useEffect(() => {
+    const motionPref = preferences.motionPreference ?? (preferences.reducedMotion ? 'reduced' : 'system');
     const prefersReduced =
-      preferences.reducedMotion ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      motionPref === 'reduced' ||
+      (motionPref === 'system' &&
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    const root = document.documentElement;
     if (prefersReduced) {
-      document.documentElement.style.setProperty('--transition-instant', '0ms');
-      document.documentElement.style.setProperty('--transition-fast', '0ms');
-      document.documentElement.style.setProperty('--transition-base', '0ms');
-      document.documentElement.style.setProperty('--transition-slow', '0ms');
-      document.documentElement.style.setProperty('--transition-panel', '0ms');
+      root.style.setProperty('--transition-instant', '0ms');
+      root.style.setProperty('--transition-fast', '0ms');
+      root.style.setProperty('--transition-base', '0ms');
+      root.style.setProperty('--transition-slow', '0ms');
+      root.style.setProperty('--transition-panel', '0ms');
+      root.dataset.reducedMotion = 'true';
+    } else {
+      root.style.removeProperty('--transition-instant');
+      root.style.removeProperty('--transition-fast');
+      root.style.removeProperty('--transition-base');
+      root.style.removeProperty('--transition-slow');
+      root.style.removeProperty('--transition-panel');
+      delete root.dataset.reducedMotion;
     }
-  }, [preferences.reducedMotion]);
+  }, [preferences.motionPreference, preferences.reducedMotion]);
 
   useEffect(() => {
+    if (preferences.demoMode) return;
     const unsubSchedule = apiClient.on('SCHEDULE_TRIGGERED', (payload) => {
       showToast(`Schedule "${payload.name}" triggered (${payload.devicesTriggered} devices)`, 'info');
     });
@@ -82,10 +104,17 @@ export default function App() {
       unsubSchedule();
       unsubController();
     };
-  }, []);
+  }, [preferences.demoMode]);
+
+  const effectiveMotion =
+    (preferences.motionPreference ?? (preferences.reducedMotion ? 'reduced' : 'system')) === 'reduced'
+      ? 'always'
+      : preferences.motionPreference === 'full'
+        ? 'never'
+        : 'user';
 
   return (
-    <MotionConfig reducedMotion={preferences.reducedMotion ? 'always' : 'user'}>
+    <MotionConfig reducedMotion={effectiveMotion}>
       <MatrixBackground />
 
       {appStage === 'intro' && (

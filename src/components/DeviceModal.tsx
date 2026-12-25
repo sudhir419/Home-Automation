@@ -9,6 +9,7 @@ import {
 import { useAppStore } from '../store/appStore';
 import type { Device, DeviceCategory, DeviceSupport } from '../models/types';
 import { showToast } from '../hooks/useToast';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 const CATEGORY_OPTIONS: { value: DeviceCategory; label: string; icon: React.ElementType }[] = [
   { value: 'lighting', label: 'Lighting', icon: Lightbulb },
@@ -38,6 +39,7 @@ interface Props {
 }
 
 export default function DeviceModal({ isOpen, onClose, mode, device }: Props) {
+  const dialogRef = useDialogA11y(isOpen, onClose);
   const rooms = useAppStore((s) => s.rooms);
   const addDevice = useAppStore((s) => s.addDevice);
   const updateDevice = useAppStore((s) => s.updateDevice);
@@ -105,8 +107,14 @@ export default function DeviceModal({ isOpen, onClose, mode, device }: Props) {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
+      aria-label={mode === 'add' ? 'Add home automation device' : `Edit ${device?.name ?? 'device'}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -120,7 +128,6 @@ export default function DeviceModal({ isOpen, onClose, mode, device }: Props) {
         padding: '16px',
         animation: 'fadeIn 0.2s ease',
       }}
-      onClick={onClose}
     >
       <div
         className="card glass-card"

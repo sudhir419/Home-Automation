@@ -240,6 +240,27 @@ They execute via `setTimeout` / `setInterval` only while the browser/app is open
 
 ---
 
+## IIT Madras Technical Demonstration & Presentation Path
+
+Follow this deterministic path when presenting on a phone, wall tablet, or desktop projector:
+
+1. **Automated Verification First:**
+   - Run `npm test` (executes capability clamping, C/F conversion, trapezoidal energy integration with gap skipping, versioned v2 migration, BLE config sync, and isolated `DemoAdapter` unit tests).
+   - Run `npm run lint && npm run build && npx vite preview --host 127.0.0.1 --port 4173`.
+2. **State Separation & Isolated Demo Workspace:**
+   - Confirm the top `DEMO WORKSPACE` banner and `Simulated Demo` pill: all Demo rooms (`All Rooms`, `Living Room`, `Bedroom`, `Kitchen`, `Studio`) and devices persist strictly under `home-automation-demo-v1` and issue zero network or Web Bluetooth writes.
+3. **Choreographed Visual Modes vs. Explicit Preset Control:**
+   - Switch the dock across `Morning`, `Focus`, `Cinema`, `Eco`, and `Party` to demonstrate tuned GPU spring physics (`transform` & `opacity` only) with zero automatic device mutations.
+   - Navigate to **Smart Modes** (`#/smart-modes`) to preview eligible devices and intentionally apply a preset (with per-device partial-success/skip reporting and lock safety exclusions).
+4. **Precision Hardware Controls & Telemetry:**
+   - Drag the **Rotary Thermostat Dial** (or use keyboard Arrows / 44x44 `+/-` buttons / direct numeric entry) to demonstrate commit-on-release and separate measured vs. target temperatures.
+   - Slide any **Luminous Light Dimmer** track cleanly without triggering the independent Power switch or losing WCAG AA contrast across 0–100%.
+   - Open **Spatial Floorplan** + **High Contrast** toggle, inspect the **Energy Data Table** (trapezoidal kWh), and test the **Hold-to-Confirm Gate Lock** + pausable Party equalizer.
+5. **Responsive & Accessibility Checks:**
+   - Verify keyboard `Skip to main content`, roving `tablist` arrows, dialog `Escape`/focus-trap, and `Settings -> Motion & Transitions` (`System` / `Reduced` / `Full`).
+
+---
+
 ## Next Steps (in order)
 
 1. **Confirm ESP32 board model** and whether firmware uses BLE or BT Classic SPP

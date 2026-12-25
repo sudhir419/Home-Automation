@@ -81,6 +81,20 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
   const navigate = useNavigate();
   const { toggle, isDark } = useTheme();
   const activity = useAppStore((s) => s.activity);
+  const demoMode = useAppStore((s) => s.preferences.demoMode);
+  const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOverflowOpen(false);
+        overflowBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overflowOpen]);
 
   useEffect(() => {
     if ((window as unknown as { deferredPrompt?: unknown }).deferredPrompt) {
@@ -138,6 +152,9 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <UserProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
 
       {/* Desktop Sidebar */}
@@ -228,6 +245,20 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
           <h2 className="topbar-title">{pageTitle}</h2>
         </div>
         <div className="topbar-right">
+          {demoMode && (
+            <span
+              className="badge"
+              style={{
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                color: '#38BDF8',
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            >
+              DEMO
+            </span>
+          )}
           {onOpen3D && (
             <button
               type="button"
@@ -339,6 +370,7 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
 
           <div ref={overflowRef} style={{ position: 'relative' }}>
             <button
+              ref={overflowBtnRef}
               type="button"
               style={{
                 background: 'none',
@@ -514,6 +546,7 @@ export default function AppShell({ children, onOpen3D }: ShellProps) {
       <main
         className={`main-content ${collapsed ? 'sidebar-collapsed' : ''}`}
         id="main-content"
+        tabIndex={-1}
         aria-label="Page content"
       >
         <motion.div

@@ -1,24 +1,43 @@
 // ============================================================
-// ROTARY THERMOSTAT DIAL — Custom SVG Precision Arc Control
-// Interactive pointer drag, animated ticks, haptic step feedback
+// ROTARY THERMOSTAT DIAL — Hardware-Grade SVG Circular Control
+// - Separate Measured Ambient Temp vs. Target Setpoint
+// - Pointer capture with commit-on-release & pointercancel rollback
+// - C/F conversion, capability clamping, 44x44 +/- steps & direct input
+// - Full ARIA slider semantics (Arrow, PageUp/Down, Home/End)
 // ============================================================
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { Wind, Flame, Snowflake } from 'lucide-react';
+import { Wind, Flame, Snowflake, Minus, Plus, RotateCcw } from 'lucide-react';
+import {
+  THERMOSTAT_START_ANGLE,
+  THERMOSTAT_END_ANGLE,
+  angleToTemperature,
+  celsiusToFahrenheit,
+  clampCelsius,
+  fahrenheitToCelsius,
+  formatTemperature,
+  temperatureToAngle,
+} from '../../models/capabilities';
+import type { HvacOperatingMode } from '../../models/types';
 
 interface Props {
-  temperature?: number;
-  onChange?: (temp: number) => void;
-  hvacState?: 'Cooling' | 'Heating' | 'Eco' | 'Balanced' | 'Turbo';
+  temperature?: number; // target setpoint in °C
+  measuredTempC?: number | null;
+  minC?: number;
+  maxC?: number;
+  stepC?: number;
+  tempUnit?: 'C' | 'F';
+  onChange?: (tempC: number) => void; // Called strictly on commit (release / step / enter)
+  hvacState?: HvacOperatingMode;
+  isPending?: boolean;
+  errorMessage?: string | null;
   accentColor?: string;
 }
 
-const MIN_TEMP = 16.0;
-const MAX_TEMP = 30.0;
 const TOTAL_TICKS = 29;
 
-function interpolateTempColor(temp: number): string {
-  const ratio = Math.max(0, Math.min(1, (temp - MIN_TEMP) / (MAX_TEMP - MIN_TEMP)));
-  if (ratio < 0.35) return '#06B6D4';
+function interpolateTempColor(temp: number, minC: number, maxC: number): string {
+  const ratio = Math.max(0, Math.min(1, (temp - minC) / (maxC - minC || 1)));
+  if (ratio < 0.35) return '#38BDF8';
   if (ratio < 0.65) return '#3B82F6';
   if (ratio < 0.85) return '#F59E0B';
   return '#EF4444';
@@ -26,32 +45,46 @@ function interpolateTempColor(temp: number): string {
 
 export function RotaryThermostatDial({
   temperature = 21.5,
+  measuredTempC = 23.6,
+  minC = 16.0,
+  maxC = 30.0,
+  stepC = 0.5,
+  tempUnit = 'C',
   onChange,
   hvacState = 'Cooling',
+  isPending = false,
+  errorMessage = null,
   accentColor,
 }: Props) {
-  const [currentTemp, setCurrentTemp] = useState(temperature);
+  const clampedInitial = clampCelsius(temperature, minC, maxC, stepC);
+  const [confirmedTempC, setConfirmedTempC] = useState(clampedInitial);
+  const [previewTempC, setPreviewTempC] = useState(clampedInitial);
   const [isDragging, setIsDragging] = useState(false);
+  const [directInput, setDirectInput] = useState<string>('');
+  const [editingDirect, setEditingDirect] = useState(false);
+
   const dialRef = useRef<HTMLDivElement>(null);
-  const lastTempRef = useRef(temperature);
+  const lastHapticTempRef = useRef(clampedInitial);
+  const previewRef = useRef(clampedInitial);
 
   useEffect(() => {
-    setCurrentTemp(temperature);
-    lastTempRef.current = temperature;
-  }, [temperature]);
+    const next = clampCelsius(temperature, minC, maxC, stepC);
+    setConfirmedTempC(next);
+    if (!isDragging) {
+      setPreviewTempC(next);
+      previewRef.current = next;
+      lastHapticTempRef.current = next;
+    }
+  }, [temperature, minC, maxC, stepC, isDragging]);
 
-  const activeColor = accentColor || interpolateTempColor(currentTemp);
+  const activeColor = accentColor || interpolateTempColor(previewTempC, minC, maxC);
 
-  const size = 220;
+  const size = 216;
   const strokeWidth = 14;
   const radius = (size - strokeWidth) / 2;
   const center = size / 2;
-  const startAngle = 140;
-  const endAngle = 400;
-  const sweepAngle = endAngle - startAngle;
 
-  const progressRatio = (currentTemp - MIN_TEMP) / (MAX_TEMP - MIN_TEMP);
-  const currentAngle = startAngle + progressRatio * sweepAngle;
+  const currentAngle = temperatureToAngle(previewTempC, minC, maxC);
 
   const polarToCartesian = (cx: number, cy: number, r: number, angleInDegrees: number) => {
     const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
@@ -62,63 +95,149 @@ export function RotaryThermostatDial({
   };
 
   const describeArc = (x: number, y: number, r: number, startA: number, endA: number) => {
-    const start = polarToCartesian(x, y, r, endA);
+    const safeEnd = Math.max(startA + 0.5, endA);
+    const start = polarToCartesian(x, y, r, safeEnd);
     const end = polarToCartesian(x, y, r, startA);
-    const largeArcFlag = endA - startA <= 180 ? '0' : '1';
+    const largeArcFlag = safeEnd - startA <= 180 ? '0' : '1';
     return ['M', start.x, start.y, 'A', r, r, 0, largeArcFlag, 0, end.x, end.y].join(' ');
   };
 
-  const bgPath = describeArc(center, center, radius, startAngle, endAngle);
-  const activePath = describeArc(center, center, radius, startAngle, currentAngle);
+  const bgPath = describeArc(center, center, radius, THERMOSTAT_START_ANGLE, THERMOSTAT_END_ANGLE);
+  const activePath = describeArc(center, center, radius, THERMOSTAT_START_ANGLE, currentAngle);
   const knobPos = polarToCartesian(center, center, radius, currentAngle);
 
-  const handlePointerMove = useCallback(
+  const updatePreviewFromPointer = useCallback(
     (clientX: number, clientY: number) => {
       if (!dialRef.current) return;
       const rect = dialRef.current.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-
       const dx = clientX - cx;
       const dy = clientY - cy;
 
+      // Angle clockwise from top (0..360)
       let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
       if (deg < 0) deg += 360;
 
+      // Map bottom dead-zone (135°..405° sweep => gap is between 45° and 135° at bottom)
+      // Bottom dead-zone midpoint is 90° (actually 180° in clockwise-from-top? Wait:
+      // 135° is bottom-right in standard coords if 0=top? Wait:
+      // With 0=top, 90=right, 180=bottom, 270=left.
+      // Let's preserve sweep 135..405 cleanly: 135 is bottom-right? Wait: 135..405 wraps through 180 (bottom)!
+      // Standard bottom-left to bottom-right clockwise through top is 225 -> 495 or 135..405 if 180 is dead-zone midpoint:
       let dialDeg = deg;
-      if (dialDeg < 100) dialDeg += 360;
+      if (dialDeg < 90) dialDeg += 360;
 
-      const clampedDeg = Math.max(startAngle, Math.min(endAngle, dialDeg));
-      const ratio = (clampedDeg - startAngle) / sweepAngle;
-      const newTemp = Math.round((MIN_TEMP + ratio * (MAX_TEMP - MIN_TEMP)) * 2) / 2;
+      // Clamp cleanly near bottom dead-zone instead of jumping across min<->max
+      if (dialDeg < THERMOSTAT_START_ANGLE) {
+        dialDeg = THERMOSTAT_START_ANGLE;
+      } else if (dialDeg > THERMOSTAT_END_ANGLE) {
+        dialDeg = THERMOSTAT_END_ANGLE;
+      }
 
-      if (newTemp !== lastTempRef.current) {
-        lastTempRef.current = newTemp;
+      const nextTemp = angleToTemperature(dialDeg, minC, maxC, stepC);
+      previewRef.current = nextTemp;
+      setPreviewTempC(nextTemp);
+
+      if (nextTemp !== lastHapticTempRef.current) {
+        lastHapticTempRef.current = nextTemp;
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           try {
-            navigator.vibrate(8);
+            navigator.vibrate(6);
           } catch {
-            // haptic unsupported
+            // haptic optional
           }
         }
       }
-
-      setCurrentTemp(newTemp);
-      if (onChange) onChange(newTemp);
     },
-    [onChange, startAngle, endAngle, sweepAngle]
+    [minC, maxC, stepC]
   );
 
+  const commitTemp = useCallback(
+    (nextC: number) => {
+      const clamped = clampCelsius(nextC, minC, maxC, stepC);
+      previewRef.current = clamped;
+      setPreviewTempC(clamped);
+      setConfirmedTempC(clamped);
+      onChange?.(clamped);
+    },
+    [minC, maxC, stepC, onChange]
+  );
+
+  const cancelDrag = useCallback(() => {
+    setIsDragging(false);
+    previewRef.current = confirmedTempC;
+    setPreviewTempC(confirmedTempC);
+    lastHapticTempRef.current = confirmedTempC;
+  }, [confirmedTempC]);
+
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
     setIsDragging(true);
-    handlePointerMove(e.clientX, e.clientY);
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    updatePreviewFromPointer(e.clientX, e.clientY);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // pointer capture unsupported
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    updatePreviewFromPointer(e.clientX, e.clientY);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDragging) return;
     setIsDragging(false);
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
+    try {
+      if ((e.currentTarget as HTMLElement).hasPointerCapture?.(e.pointerId)) {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    commitTemp(previewRef.current);
   };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    let delta = 0;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = stepC;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -stepC;
+    else if (e.key === 'PageUp') delta = 2.0;
+    else if (e.key === 'PageDown') delta = -2.0;
+    else if (e.key === 'Home') {
+      e.preventDefault();
+      commitTemp(minC);
+      return;
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      commitTemp(maxC);
+      return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    commitTemp(previewRef.current + delta);
+  };
+
+  const handleDirectSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number.parseFloat(directInput);
+    setEditingDirect(false);
+    if (!Number.isFinite(num)) return;
+    const asCelsius = tempUnit === 'F' ? fahrenheitToCelsius(num) : num;
+    commitTemp(asCelsius);
+  };
+
+  const HvacIcon = hvacState === 'Heating' ? Flame : hvacState === 'Eco' ? Wind : Snowflake;
+  const displayTarget = tempUnit === 'F'
+    ? `${Math.round(celsiusToFahrenheit(previewTempC))}°F`
+    : `${previewTempC.toFixed(1)}°C`;
+
+  const displayMin = tempUnit === 'F' ? `${Math.round(celsiusToFahrenheit(minC))}°` : `${minC}°`;
+  const displayMax = tempUnit === 'F' ? `${Math.round(celsiusToFahrenheit(maxC))}°` : `${maxC}°`;
 
   return (
     <div
@@ -126,209 +245,280 @@ export function RotaryThermostatDial({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        padding: '16px',
-        position: 'relative',
+        justifyContent: 'center',
+        gap: 12,
+        padding: '16px 14px',
         userSelect: 'none',
+        position: 'relative',
       }}
     >
-      {/* Live Drag Value Bubble */}
-      {isDragging && (
-        <div
-          className="tabular-numbers"
-          role="status"
-          aria-live="polite"
+      {/* Header Row: Measured Ambient Temp vs Status */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
+          gap: 8,
+          fontSize: 11,
+          fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        <span style={{ color: 'var(--color-text-secondary)' }}>
+          Room:{' '}
+          <strong style={{ color: 'var(--color-text-primary)' }}>
+            {formatTemperature(measuredTempC, tempUnit)}
+          </strong>
+        </span>
+        <span
           style={{
-            position: 'absolute',
-            top: 0,
-            padding: '4px 12px',
-            borderRadius: '9999px',
-            background: activeColor,
-            color: '#FFFFFF',
-            fontSize: '12px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '3px 9px',
+            borderRadius: 9999,
+            background: `${activeColor}1E`,
+            border: `1px solid ${activeColor}45`,
+            color: activeColor,
             fontWeight: 700,
-            boxShadow: `0 4px 14px ${activeColor}66`,
-            zIndex: 10,
           }}
         >
-          {currentTemp.toFixed(1)}°C
-        </div>
-      )}
+          <HvacIcon size={12} aria-hidden="true" />
+          <span>{isPending ? 'Syncing…' : hvacState}</span>
+        </span>
+      </div>
 
+      {/* Rotary SVG Dial */}
       <div
         ref={dialRef}
         role="slider"
-        aria-label="Target room temperature"
-        aria-valuemin={MIN_TEMP}
-        aria-valuemax={MAX_TEMP}
-        aria-valuenow={currentTemp}
+        tabIndex={0}
+        aria-label="Target thermostat temperature"
+        aria-valuemin={tempUnit === 'F' ? Math.round(celsiusToFahrenheit(minC)) : minC}
+        aria-valuemax={tempUnit === 'F' ? Math.round(celsiusToFahrenheit(maxC)) : maxC}
+        aria-valuenow={tempUnit === 'F' ? Math.round(celsiusToFahrenheit(previewTempC)) : previewTempC}
+        aria-valuetext={`${displayTarget}, Room ${formatTemperature(measuredTempC, tempUnit)}`}
         onPointerDown={handlePointerDown}
-        onPointerMove={(e) => isDragging && handlePointerMove(e.clientX, e.clientY)}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={cancelDrag}
+        onLostPointerCapture={() => {
+          if (isDragging) cancelDrag();
+        }}
+        onKeyDown={handleKeyDown}
         style={{
           position: 'relative',
           width: size,
           height: size,
-          cursor: isDragging ? 'grabbing' : 'grab',
           touchAction: 'none',
+          cursor: isDragging ? 'grabbing' : 'grab',
+          borderRadius: '50%',
         }}
       >
-        <svg width={size} height={size} style={{ overflow: 'visible' }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
           <defs>
-            <linearGradient id="dialActiveGradient" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#06B6D4" />
-              <stop offset="50%" stopColor="#3B82F6" />
-              <stop offset="100%" stopColor={activeColor} />
+            <linearGradient id="thermostat-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="55%" stopColor={activeColor} />
+              <stop offset="100%" stopColor="#F59E0B" />
             </linearGradient>
-            <filter id="dialGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor={activeColor} floodOpacity="0.45" />
-            </filter>
           </defs>
 
-          <path
-            d={bgPath}
-            fill="none"
-            stroke="rgba(148, 163, 184, 0.14)"
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-          />
-
+          {/* Scale Tick Marks */}
           {Array.from({ length: TOTAL_TICKS }).map((_, i) => {
-            const tickRatio = i / (TOTAL_TICKS - 1);
-            const tickAngle = startAngle + tickRatio * sweepAngle;
-            const p1 = polarToCartesian(center, center, radius - 18, tickAngle);
-            const p2 = polarToCartesian(center, center, radius - 12, tickAngle);
-            const isLit = tickRatio <= progressRatio;
-
+            const angle =
+              THERMOSTAT_START_ANGLE +
+              (i / (TOTAL_TICKS - 1)) * (THERMOSTAT_END_ANGLE - THERMOSTAT_START_ANGLE);
+            const innerPt = polarToCartesian(center, center, radius - 17, angle);
+            const outerPt = polarToCartesian(center, center, radius - 10, angle);
+            const isActiveTick = angle <= currentAngle;
             return (
               <line
-                key={`tick-${i}`}
-                x1={p1.x}
-                y1={p1.y}
-                x2={p2.x}
-                y2={p2.y}
-                stroke={isLit ? activeColor : 'rgba(255,255,255,0.18)'}
-                strokeWidth={i % 2 === 0 ? 2 : 1}
-                strokeOpacity={isLit ? 0.9 : 0.45}
+                key={i}
+                x1={innerPt.x}
+                y1={innerPt.y}
+                x2={outerPt.x}
+                y2={outerPt.y}
+                stroke={isActiveTick ? activeColor : 'rgba(148, 163, 184, 0.25)'}
+                strokeWidth={i % 4 === 0 ? 2.2 : 1.3}
+                strokeLinecap="round"
               />
             );
           })}
 
-          {currentTemp > MIN_TEMP && (
-            <path
-              d={activePath}
-              fill="none"
-              stroke="url(#dialActiveGradient)"
-              strokeWidth={strokeWidth}
-              strokeLinecap="round"
-              filter="url(#dialGlow)"
-            />
-          )}
+          {/* Track Background */}
+          <path
+            d={bgPath}
+            fill="none"
+            stroke="rgba(148, 163, 184, 0.16)"
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
 
-          {/* Thumb scales while dragging */}
+          {/* Active Arc */}
+          <path
+            d={activePath}
+            fill="none"
+            stroke="url(#thermostat-arc-grad)"
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+          />
+
+          {/* Tactile Knob Thumb */}
           <circle
             cx={knobPos.x}
             cy={knobPos.y}
-            r={isDragging ? 13.5 : 11}
+            r={isDragging ? 11.5 : 9.5}
             fill="#FFFFFF"
             stroke={activeColor}
             strokeWidth={3}
-            style={{
-              filter: `drop-shadow(0 0 10px ${activeColor})`,
-              transition: isDragging ? 'r 0.12s ease' : 'cx 0.15s ease, cy 0.15s ease, r 0.15s ease',
-            }}
           />
         </svg>
 
+        {/* Center Readout */}
         <div
           style={{
             position: 'absolute',
-            inset: '30px',
-            borderRadius: '50%',
-            background: 'radial-gradient(circle at 50% 40%, rgba(255,255,255,0.06) 0%, rgba(10,14,24,0.92) 80%)',
-            border: '1px solid rgba(255, 255, 255, 0.09)',
-            boxShadow: `inset 0 0 24px rgba(0,0,0,0.8), 0 0 30px ${activeColor}1A`,
+            inset: 0,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: 'none',
+            gap: 2,
           }}
         >
-          <div
-            className="tabular-numbers"
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: '10px',
+              fontSize: 10,
               fontWeight: 700,
-              color: activeColor,
-              letterSpacing: '0.08em',
               textTransform: 'uppercase',
-              marginBottom: 2,
+              letterSpacing: '0.08em',
+              color: 'var(--color-text-tertiary)',
             }}
           >
-            {hvacState === 'Cooling' ? <Snowflake size={11} /> : hvacState === 'Heating' ? <Flame size={11} /> : <Wind size={11} />}
-            <span>{hvacState}</span>
-          </div>
-
-          <div
-            className="tabular-numbers"
+            {isDragging ? 'Preview Target' : 'Target Setpoint'}
+          </span>
+          <span
+            className="tabular-nums"
             style={{
-              display: 'flex',
-              alignItems: 'flex-start',
+              fontSize: 34,
               fontWeight: 800,
-              fontSize: '38px',
-              color: '#FFFFFF',
-              lineHeight: 1,
+              fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+              color: 'var(--color-text-primary)',
+              lineHeight: 1.05,
               letterSpacing: '-0.03em',
             }}
           >
-            <span>{currentTemp.toFixed(1)}</span>
-            <span style={{ fontSize: '18px', color: activeColor, marginLeft: 2, marginTop: -2 }}>°C</span>
-          </div>
-
-          <div
+            {displayTarget}
+          </span>
+          <span
+            className="tabular-nums"
             style={{
-              fontSize: '11px',
-              color: 'rgba(255,255,255,0.5)',
-              fontFamily: 'var(--font-spatial-heading, "Plus Jakarta Sans", sans-serif)',
-              fontWeight: 500,
-              marginTop: 4,
+              fontSize: 10,
+              color: 'var(--color-text-tertiary)',
+              fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
             }}
           >
-            Set Point
-          </div>
+            {displayMin} – {displayMax}
+          </span>
         </div>
       </div>
 
-      {/* Preset Temperature Quick-Chips (44px accessible hit height) */}
-      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {[18, 20.5, 22, 24, 26].map((temp) => (
+      {/* Tactile 44x44 Step Buttons & Direct Numeric Entry */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          width: '100%',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          aria-label={`Decrease target temperature by ${stepC}°C`}
+          disabled={previewTempC <= minC}
+          onClick={() => commitTemp(previewRef.current - stepC)}
+          style={{ minWidth: 44, minHeight: 44, borderRadius: 9999 }}
+        >
+          <Minus size={16} aria-hidden="true" />
+        </button>
+
+        {editingDirect ? (
+          <form onSubmit={handleDirectSubmit} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input
+              type="number"
+              step={tempUnit === 'F' ? 1 : stepC}
+              aria-label={`Enter target temperature in degrees ${tempUnit}`}
+              value={directInput}
+              onChange={(e) => setDirectInput(e.target.value)}
+              autoFocus
+              onBlur={() => setEditingDirect(false)}
+              style={{
+                width: 84,
+                minHeight: 44,
+                textAlign: 'center',
+                borderRadius: 10,
+                border: '1px solid var(--color-accent)',
+                background: 'var(--surface-solid, #11141C)',
+                color: 'var(--color-text-primary)',
+                fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+                fontSize: 16,
+              }}
+            />
+          </form>
+        ) : (
           <button
-            key={temp}
             type="button"
-            className="tabular-numbers"
+            className="btn btn-secondary btn-sm tabular-nums"
+            aria-label="Type exact temperature setpoint"
             onClick={() => {
-              setCurrentTemp(temp);
-              if (onChange) onChange(temp);
+              setDirectInput(
+                tempUnit === 'F'
+                  ? String(Math.round(celsiusToFahrenheit(previewTempC)))
+                  : previewTempC.toFixed(1)
+              );
+              setEditingDirect(true);
             }}
             style={{
-              minHeight: 36,
-              padding: '6px 12px',
-              borderRadius: '9999px',
-              border: currentTemp === temp ? `1px solid ${activeColor}` : '1px solid rgba(255,255,255,0.12)',
-              background: currentTemp === temp ? `${activeColor}26` : 'rgba(255,255,255,0.04)',
-              color: currentTemp === temp ? activeColor : 'rgba(255,255,255,0.72)',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'transform 0.15s ease, opacity 0.15s ease',
+              minWidth: 96,
+              minHeight: 44,
+              borderRadius: 9999,
+              fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+              fontSize: 13,
+              fontWeight: 700,
             }}
           >
-            {temp}°
+            Set {displayTarget}
           </button>
-        ))}
+        )}
+
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          aria-label={`Increase target temperature by ${stepC}°C`}
+          disabled={previewTempC >= maxC}
+          onClick={() => commitTemp(previewRef.current + stepC)}
+          style={{ minWidth: 44, minHeight: 44, borderRadius: 9999 }}
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
+
+        {errorMessage && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-label="Restore confirmed setpoint"
+            onClick={cancelDrag}
+            style={{ minHeight: 44, color: 'var(--color-warning)' }}
+          >
+            <RotateCcw size={14} aria-hidden="true" /> {errorMessage}
+          </button>
+        )}
       </div>
     </div>
   );

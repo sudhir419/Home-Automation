@@ -3,7 +3,7 @@
 // Error Shake w/ Retry CTA & Status Chip
 // ============================================================
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Bluetooth, BluetoothOff, RefreshCw, Unlink,
@@ -11,16 +11,19 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import { useBluetooth } from '../services/bluetooth/useBluetooth';
-import { bluetoothAdapter, getBLEConfig } from '../services/bluetooth/bluetoothService';
+import {
+  bluetoothAdapter,
+  getBLEConfig,
+  getBluetoothAvailability,
+} from '../services/bluetooth/bluetoothService';
 import { SlideUp } from '../components/motion/MotionPrimitives';
 import { MOTION_SPRINGS } from '../styles/motion';
 
 type FoundDevice = { name: string; address: string };
 
-const isWebBTSupported = 'bluetooth' in navigator;
-const isHTTPS =
-  typeof location !== 'undefined' &&
-  (location.protocol === 'https:' || location.hostname === 'localhost');
+const btAvailability = getBluetoothAvailability();
+const isWebBTSupported = btAvailability === 'supported';
+const isHTTPS = btAvailability !== 'requires-https';
 
 function SignalBars({ strength = 3 }: { strength?: number }) {
   const bars = [1, 2, 3, 4];
@@ -43,7 +46,10 @@ function SignalBars({ strength = 3 }: { strength?: number }) {
 }
 
 export default function BluetoothPage() {
+  const navigate = useNavigate();
   const bluetooth = useAppStore((s) => s.bluetooth);
+  const demoMode = useAppStore((s) => s.preferences.demoMode);
+  const setPreference = useAppStore((s) => s.setPreference);
   const { connect, disconnect } = useBluetooth();
   const [foundDevices, setFoundDevices] = useState<FoundDevice[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -135,19 +141,49 @@ export default function BluetoothPage() {
       </div>
 
       {!isWebBTSupported && (
-        <div className="alert warning">
-          <WifiOff size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>
-            Web Bluetooth is not available in this browser. Use <strong>Chrome on Android</strong> or install the app as a PWA.
-          </span>
+        <div className="alert warning" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <WifiOff size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>
+              Web Bluetooth is unavailable in this browser (unsupported on iOS Safari and non-Chromium engines). Use <strong>Chrome/Edge on Android or Desktop</strong> over HTTPS, or explore in <strong>Demo Mode</strong>.
+            </span>
+          </div>
+          {!demoMode && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setPreference('demoMode', true);
+                navigate('/');
+              }}
+            >
+              Switch to Isolated Demo Mode
+            </button>
+          )}
         </div>
       )}
       {isWebBTSupported && !isHTTPS && (
-        <div className="alert warning">
-          <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>
-            Web Bluetooth requires HTTPS. Please open the <strong>Vercel URL</strong>.
-          </span>
+        <div className="alert warning" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>
+              Web Bluetooth requires a secure context (HTTPS or localhost). Open the production HTTPS origin or use <strong>Demo Mode</strong> locally.
+            </span>
+          </div>
+          {!demoMode && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => {
+                setPreference('demoMode', true);
+                navigate('/');
+              }}
+            >
+              Enter Demo Mode
+            </button>
+          )}
         </div>
       )}
 

@@ -10,26 +10,20 @@ import {
 import { useAppStore } from '../store/appStore';
 import { useTheme } from '../hooks/useTheme';
 import { showToast } from '../hooks/useToast';
+import {
+  DEFAULT_BLE_CONFIG,
+  getBLEConfig,
+  saveBLEConfig,
+  type BLEConfig,
+} from '../services/bluetooth/bleConfig';
 
 const APP_VERSION = '1.0.0-alpha';
 const BUILD_DATE = '2026-10-26';
 
-const DEFAULT_BLE = {
-  serviceUUID: '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
-  txCharUUID: 'beb5483e-36e1-4688-b7f5-ea07361b26a8',
-};
+const DEFAULT_BLE = DEFAULT_BLE_CONFIG;
 
 function loadBleConfig() {
-  try {
-    const raw = localStorage.getItem('bleConfig');
-    return raw ? { ...DEFAULT_BLE, ...JSON.parse(raw) } : { ...DEFAULT_BLE };
-  } catch {
-    return { ...DEFAULT_BLE };
-  }
-}
-
-function saveBleConfig(cfg: typeof DEFAULT_BLE) {
-  localStorage.setItem('bleConfig', JSON.stringify(cfg));
+  return getBLEConfig();
 }
 
 interface SectionProps {
@@ -120,10 +114,10 @@ export default function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   // BLE UUID config state
-  const [bleConfig, setBleConfig] = useState(loadBleConfig);
+  const [bleConfig, setBleConfig] = useState<BLEConfig>(loadBleConfig);
 
   useEffect(() => {
-    saveBleConfig(bleConfig);
+    saveBLEConfig(bleConfig);
   }, [bleConfig]);
 
   function handleThemeChange(t: 'light' | 'dark' | 'system') {
@@ -238,6 +232,46 @@ export default function SettingsPage() {
               />
               <span className="toggle-slider" />
             </label>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 8, borderTop: '1px solid var(--color-border-subtle)' }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>Motion & Transitions</div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>Follows OS reduced-motion setting by default</div>
+            </div>
+            <div style={{ display: 'flex', gap: 2, background: 'var(--color-bg-alt)', borderRadius: 'var(--radius-full)', padding: 3, border: '1px solid var(--color-border)' }}>
+              {([
+                { value: 'system', label: 'System' },
+                { value: 'reduced', label: 'Reduced' },
+                { value: 'full', label: 'Full' },
+              ] as const).map(({ value, label }) => {
+                const currentPref = preferences.motionPreference ?? (preferences.reducedMotion ? 'reduced' : 'system');
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={currentPref === value}
+                    onClick={() => {
+                      setPreference('motionPreference', value);
+                      setPreference('reducedMotion', value === 'reduced');
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 'var(--radius-full)',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: currentPref === value ? 600 : 400,
+                      background: currentPref === value ? 'var(--color-surface)' : 'transparent',
+                      color: currentPref === value ? 'var(--color-text-primary)' : 'var(--color-text-tertiary)',
+                      boxShadow: currentPref === value ? 'var(--shadow-sm)' : 'none',
+                      fontSize: 12,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </AccordionSection>

@@ -59,27 +59,20 @@ export const COMMANDS: Record<string, { on: string; off: string }> = {
   // 'light-3': { on: 'L3_ON', off: 'L3_OFF' },
 };
 
+import { getBLEConfig, type BLEConfig } from './bleConfig';
+
+export { getBLEConfig, type BLEConfig };
 export const COMMAND_TERMINATOR = '\n'; // adjust if firmware uses '\r\n'
 
-// ---- BLE Config helper ----------------------------------------------------------
-export interface BLEConfig {
-  serviceUUID: string;
-  txCharUUID: string;
-}
+export type BluetoothAvailability = 'supported' | 'requires-https' | 'unsupported';
 
-export function getBLEConfig(): BLEConfig {
-  try {
-    const stored = JSON.parse(localStorage.getItem('ble-config') || '{}');
-    return {
-      serviceUUID: stored.serviceUUID || '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
-      txCharUUID: stored.txCharUUID || 'beb5483e-36e1-4688-b7f5-ea07361b26a8',
-    };
-  } catch {
-    return {
-      serviceUUID: '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
-      txCharUUID: 'beb5483e-36e1-4688-b7f5-ea07361b26a8',
-    };
+export function getBluetoothAvailability(): BluetoothAvailability {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'unsupported';
   }
+  const isSecure = window.isSecureContext || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  if (!isSecure) return 'requires-https';
+  return 'bluetooth' in navigator ? 'supported' : 'unsupported';
 }
 
 // ---- Web Bluetooth Declarations ------------------------------------------------
@@ -251,7 +244,7 @@ class MockBluetoothAdapter implements BluetoothAdapter {
 //   2. Implement BluetoothAdapter against the plugin's API
 //   3. Export it here instead
 export const bluetoothAdapter: BluetoothAdapter =
-  'bluetooth' in navigator
+  typeof navigator !== 'undefined' && 'bluetooth' in navigator
     ? new WebBluetoothAdapter()
     : new MockBluetoothAdapter();
 

@@ -84,24 +84,31 @@
 }
 
 /* ==========================================================================
-   DARK THEME — Deep Neutral Obsidian (#07090F) + Primary Brand Blue (#3B82F6)
+   DARK THEME — Hardware-Grade Obsidian (#08090B) + Brand Blue (#3B82F6)
    ========================================================================== */
 [data-theme="dark"] {
-  --color-bg: #0A0F1D;
-  --color-bg-alt: #0E1528;
-  --color-surface: rgba(15, 23, 42, 0.78);
-  --color-surface-elevated: rgba(20, 30, 54, 0.86);
-  --color-surface-raised: #141E36;
-  --color-surface-overlay: rgba(10, 15, 29, 0.94);
+  --color-bg: #08090B;
+  --color-bg-alt: #0C0E14;
+  --surface-solid: #11141C;
+  --surface-frosted: rgba(16, 19, 27, 0.78);
+  --surface-elevated: rgba(24, 29, 41, 0.88);
+  --color-surface: var(--surface-frosted);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-raised: var(--surface-solid);
+  --color-surface-overlay: rgba(8, 9, 11, 0.94);
 
-  /* Matrix Background Tokens (Dark Navy #0A0F1D + Brand Blue #3B82F6) */
-  --matrix-bg: #0A0F1D;
-  --matrix-grid-minor: rgba(148, 163, 184, 0.065);
-  --matrix-grid-major: rgba(148, 163, 184, 0.13);
+  /* Specular 1px edge highlight */
+  --specular-border: rgba(255, 255, 255, 0.11);
+  --color-focus-ring: #60A5FA;
+
+  /* Matrix Background Tokens (Obsidian #08090B + Brand Blue #3B82F6) */
+  --matrix-bg: #08090B;
+  --matrix-grid-minor: rgba(148, 163, 184, 0.06);
+  --matrix-grid-major: rgba(148, 163, 184, 0.12);
   --matrix-dot-rgb: 96, 165, 250;
   --matrix-dot-accent-rgb: 59, 130, 246;
   --matrix-link-rgb: 96, 165, 250;
-  --matrix-opacity: 0.92;
+  --matrix-opacity: 0.88;
 
   --color-border: rgba(148, 163, 184, 0.14);
   --color-border-subtle: rgba(148, 163, 184, 0.08);
@@ -280,4 +287,42 @@
   --glass-highlight: var(--glass-highlight-light);
 
   color-scheme: light;
+}
+
+/* ==========================================================================
+   PROJECTOR / DESKTOP SCALE + REDUCED TRANSPARENCY / NO-BLUR FALLBACKS
+   ========================================================================== */
+@media (min-width: 1440px) {
+  :root {
+    --text-base: 1.0625rem;  /* 17px projector-readable body */
+    --text-xl: 1.5rem;       /* 24px card headings */
+    --text-2xl: 1.875rem;    /* 30px primary section headings */
+    --text-3xl: 2.375rem;    /* 38px flagship hero metrics */
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="dark"] {
+    --color-surface: #11141C;
+    --color-surface-elevated: #171B26;
+    --glass-bg-dark: #11141C;
+  }
+  [data-theme="light"] {
+    --color-surface: #FFFFFF;
+    --color-surface-elevated: #F8FAFC;
+    --glass-bg-light: #FFFFFF;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="dark"] {
+    --color-surface: #11141C;
+    --color-surface-elevated: #171B26;
+    --glass-bg-dark: #11141C;
+  }
+  [data-theme="light"] {
+    --color-surface: #FFFFFF;
+    --color-surface-elevated: #F8FAFC;
+    --glass-bg-light: #FFFFFF;
+  }
 }

@@ -1,11 +1,13 @@
 // ============================================================
 // SPATIAL AMBIENT MESH ENGINE (GPU COMPOSITED AT 60FPS)
-// Animates strictly transform (translate3d/scale/rotate) & opacity
-// Zero runtime CPU/GPU blur recomputation (Pro-Tip verified)
+// Animates strictly transform & opacity on static pre-rendered gradient
+// layers. Single-owner interruptible transitions; honors reduced motion
+// and pauses automatically when the document tab is hidden.
 // ============================================================
-import { memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { memo, useEffect, useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { SpatialModeId, SPATIAL_MODES } from '../../styles/modes';
+import { useAppStore } from '../../store/appStore';
 
 interface Props {
   activeMode: SpatialModeId;
@@ -13,10 +15,31 @@ interface Props {
 
 export const SpatialAmbientMesh = memo(function SpatialAmbientMesh({ activeMode }: Props) {
   const currentMode = SPATIAL_MODES[activeMode] || SPATIAL_MODES.morning;
+  const osReducedMotion = useReducedMotion();
+  const motionPreference = useAppStore(
+    (s) => s.preferences.motionPreference ?? (s.preferences.reducedMotion ? 'reduced' : 'system')
+  );
+  const [isTabHidden, setIsTabHidden] = useState(
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  );
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      setIsTabHidden(document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  const shouldReduceMotion =
+    motionPreference === 'reduced' ||
+    (motionPreference === 'system' && Boolean(osReducedMotion));
+  const pauseDrift = shouldReduceMotion || isTabHidden;
 
   return (
     <div
       aria-hidden="true"
+      data-testid="spatial-ambient-mesh"
       style={{
         position: 'fixed',
         inset: 0,
@@ -26,116 +49,93 @@ export const SpatialAmbientMesh = memo(function SpatialAmbientMesh({ activeMode 
         background: 'transparent',
       }}
     >
-      {/* Static Pre-blurred Container — subtle translucent mode aura over MatrixBackground */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: -60,
-          filter: 'blur(75px)',
-          WebkitFilter: 'blur(75px)',
-          willChange: 'transform',
-          transform: 'translate3d(0, 0, 0)',
-          opacity: 0.55,
-        }}
-      >
-        <AnimatePresence mode="popLayout">
+      {/* Pre-rendered gradient layers crossfaded smoothly via opacity + transform */}
+      <AnimatePresence mode="sync" initial={false}>
+        <motion.div
+          key={activeMode}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: activeMode === 'eco' ? 0.36 : 0.56 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0.12 : 0.45, ease: [0.2, 0, 0, 1] }}
+          style={{
+            position: 'absolute',
+            inset: -48,
+            transform: 'translate3d(0, 0, 0)',
+          }}
+        >
           {currentMode.meshOrbs.map((orb, index) => (
             <motion.div
               key={`${activeMode}-orb-${index}`}
-              initial={{
-                opacity: 0,
-                transform: `translate3d(${orb.x}, ${orb.y}, 0) scale(0.6) rotate(0deg)`,
-              }}
-              animate={{
-                opacity: orb.opacity,
-                transform: [
-                  `translate3d(${orb.x}, ${orb.y}, 0) scale(${orb.scale}) rotate(0deg)`,
-                  `translate3d(calc(${orb.x} + 4%), calc(${orb.y} - 3%), 0) scale(${orb.scale * 1.08}) rotate(${index % 2 === 0 ? 15 : -15}deg)`,
-                  `translate3d(${orb.x}, ${orb.y}, 0) scale(${orb.scale}) rotate(0deg)`,
-                ],
-              }}
-              exit={{
-                opacity: 0,
-                transform: `translate3d(${orb.x}, ${orb.y}, 0) scale(0.4) rotate(30deg)`,
-                transition: { duration: 0.6, ease: 'easeInOut' },
-              }}
-              transition={{
-                duration: 9 + index * 3,
-                repeat: Infinity,
-                repeatType: 'mirror',
-                ease: 'easeInOut',
-              }}
+              animate={
+                pauseDrift
+                  ? {
+                      transform: `translate3d(${orb.x}, ${orb.y}, 0) scale(${orb.scale})`,
+                      opacity: orb.opacity,
+                    }
+                  : {
+                      opacity: orb.opacity,
+                      transform: [
+                        `translate3d(${orb.x}, ${orb.y}, 0) scale(${orb.scale})`,
+                        `translate3d(calc(${orb.x} + 3%), calc(${orb.y} - 2%), 0) scale(${orb.scale * 1.05})`,
+                        `translate3d(${orb.x}, ${orb.y}, 0) scale(${orb.scale})`,
+                      ],
+                    }
+              }
+              transition={
+                pauseDrift
+                  ? { duration: 0.2 }
+                  : {
+                      duration: 12 + index * 3,
+                      repeat: Infinity,
+                      repeatType: 'mirror',
+                      ease: 'easeInOut',
+                    }
+              }
               style={{
                 position: 'absolute',
                 width: orb.size,
                 height: orb.size,
                 borderRadius: '50%',
-                background: `radial-gradient(circle, ${orb.color} 0%, ${orb.color}00 70%)`,
+                background: `radial-gradient(circle, ${orb.color} 0%, ${orb.color}22 38%, ${orb.color}00 72%)`,
                 transformOrigin: 'center center',
               }}
             />
           ))}
-        </AnimatePresence>
-      </div>
 
-      {/* Mode-Specific Environmental Overlay (GPU Composited) */}
-      <AnimatePresence>
-        {activeMode === 'cinema' && (
-          <motion.div
-            key="cinema-vignette"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.85 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.7, ease: 'easeOut' }}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: 'radial-gradient(circle at 50% 50%, rgba(3,3,6,0.2) 20%, rgba(3,3,6,0.92) 85%)',
-            }}
-          />
-        )}
+          {/* Directional Accent Layers per Mode (strictly opacity & transform) */}
+          {activeMode === 'morning' && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'radial-gradient(120% 55% at 50% 108%, rgba(245, 158, 11, 0.22) 0%, rgba(253, 186, 116, 0.08) 45%, transparent 75%)',
+              }}
+            />
+          )}
 
-        {activeMode === 'eco' && (
-          <motion.div
-            key="eco-sonar-ring"
-            initial={{ opacity: 0.6, scale: 0.3 }}
-            animate={{ opacity: [0.5, 0], scale: [0.4, 2.2] }}
-            transition={{ duration: 4.5, repeat: Infinity, ease: 'easeOut' }}
-            style={{
-              position: 'absolute',
-              top: '30%',
-              left: '50%',
-              width: '400px',
-              height: '400px',
-              marginLeft: '-200px',
-              marginTop: '-200px',
-              borderRadius: '50%',
-              border: '2px solid rgba(59, 130, 246, 0.45)',
-              boxShadow: '0 0 40px rgba(59, 130, 246, 0.25)',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+          {activeMode === 'focus' && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'radial-gradient(70% 50% at 95% 8%, rgba(56, 189, 248, 0.16) 0%, rgba(6, 182, 212, 0.04) 52%, transparent 80%)',
+              }}
+            />
+          )}
 
-        {activeMode === 'morning' && (
-          <motion.div
-            key="morning-sun-flare"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 0.35, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            transition={{ duration: 0.8 }}
-            style={{
-              position: 'absolute',
-              top: '-15%',
-              left: '-10%',
-              width: '55vw',
-              height: '55vw',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(251, 146, 60, 0.35) 0%, rgba(245, 158, 11, 0) 70%)',
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+          {activeMode === 'cinema' && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'radial-gradient(circle at 50% 50%, rgba(8, 9, 11, 0) 40%, rgba(99, 102, 241, 0.14) 88%, rgba(139, 92, 246, 0.18) 100%)',
+              }}
+            />
+          )}
+        </motion.div>
       </AnimatePresence>
     </div>
   );

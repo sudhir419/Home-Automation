@@ -1,13 +1,40 @@
 // ============================================================
 // APP STORE — Zustand global state
+// Strictly separates:
+//   1. Live device truth & confirmed timestamps ('home-automation-state', v2)
+//   2. In-flight pending commands & failure rollback state (ephemeral)
+//   3. Isolated Demo environment ('home-automation-demo-v1', via DemoAdapter)
+//   4. UI Preferences (theme, motionPreference, tempUnit, pin/order)
 // ============================================================
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type {
-  Device, Room, Schedule, BluetoothState, ActivityEvent,
-  UserPreferences, DeviceState,
+  Device,
+  Room,
+  Schedule,
+  BluetoothState,
+  ActivityEvent,
+  UserPreferences,
+  DeviceState,
+  PendingCommand,
+  EnergySample,
 } from '../models/types';
 import { DEFAULT_DEVICES, DEFAULT_ROOMS, DEFAULT_SCHEDULES } from '../models/seed';
+import {
+  APP_STORE_VERSION,
+  appendBoundedSample,
+  clampBrightness,
+  clampCelsius,
+  migratePersistedAppState,
+  reconcileCommandAck,
+  rollbackCommandFailure,
+} from '../models/capabilities';
+import {
+  demoAdapter,
+  type DemoSnapshot,
+  estimateDemoLoadWatts,
+} from '../services/demo/DemoAdapter';
+import { getDeviceWatts } from '../services/electricity/electricityService';
 
 // ---------- helpers ----------
 function newId() {
@@ -18,27 +45,64 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+function calculateLiveWatts(devices: Device[]): number {
+  let watts = 0;
+  for (const d of devices) {
+    if (d.confirmedState === 'on') {
+      watts += getDeviceWatts(d);
+    }
+  }
+  return watts;
+}
+
 // ---------- state shape ----------
 interface AppState {
-  // Data
+  // Live hardware domain
   devices: Device[];
   rooms: Room[];
   schedules: Schedule[];
   activity: ActivityEvent[];
+  liveEnergySamples: EnergySample[];
 
-  // Bluetooth
+  // In-flight command tracking (never persisted stale)
+  pendingCommands: Record<string, PendingCommand>;
+
+  // Isolated Demo snapshot (persisted only in 'home-automation-demo-v1')
+  demoSnapshot: DemoSnapshot;
+
+  // Bluetooth status
   bluetooth: BluetoothState;
 
-  // Preferences
+  // UI Preferences (completely decoupled from device state)
   preferences: UserPreferences;
 
-  // ---------- Device actions ----------
+  // ---------- Command lifecycle actions ----------
+  beginDeviceCommand: (id: string, requestedState: DeviceState, isDemo?: boolean) => void;
+  confirmDeviceCommand: (id: string, confirmedState: DeviceState, isDemo?: boolean) => void;
+  failDeviceCommand: (id: string, errorMessage: string, isDemo?: boolean) => void;
+
+  // ---------- Direct Device actions ----------
   setDeviceState: (id: string, state: DeviceState) => void;
   setPendingState: (id: string, state: DeviceState | null) => void;
   setDeviceError: (id: string, msg: string | null) => void;
-  addDevice: (device: Omit<Device, 'id' | 'confirmedState' | 'pendingState' | 'errorMessage' | 'scheduleIds' | 'addedAt'>) => void;
+  updateDeviceDimmer: (
+    id: string,
+    patch: { brightness: number; kelvin?: number; rgbHex?: string },
+    isDemo?: boolean
+  ) => void;
+  updateDeviceThermostat: (id: string, targetTempC: number, isDemo?: boolean) => void;
+  addDevice: (
+    device: Omit<
+      Device,
+      'id' | 'confirmedState' | 'pendingState' | 'errorMessage' | 'scheduleIds' | 'addedAt'
+    >
+  ) => void;
   updateDevice: (id: string, patch: Partial<Device>) => void;
   removeDevice: (id: string) => void;
+
+  // ---------- Demo domain actions ----------
+  setDemoGateLocked: (locked: boolean) => void;
+  recordLiveEnergySample: () => void;
 
   // ---------- Room actions ----------
   addRoom: (room: Omit<Room, 'id' | 'deviceIds'>) => void;
@@ -57,8 +121,11 @@ interface AppState {
   addActivity: (event: Omit<ActivityEvent, 'id' | 'timestamp'>) => void;
   clearActivity: () => void;
 
-  // ---------- Preferences ----------
+  // ---------- Preferences & Card Customization ----------
   setPreference: <K extends keyof UserPreferences>(key: K, value: UserPreferences[K]) => void;
+  togglePinDevice: (deviceId: string) => void;
+  setCardOrder: (deviceIds: string[]) => void;
+  resetCardPreferences: () => void;
   resetDemoData: () => void;
 }
 
@@ -70,6 +137,9 @@ export const useAppStore = create<AppState>()(
       rooms: DEFAULT_ROOMS,
       schedules: DEFAULT_SCHEDULES,
       activity: [],
+      liveEnergySamples: [],
+      pendingCommands: {},
+      demoSnapshot: demoAdapter.loadSnapshot(),
 
       bluetooth: {
         status: 'disconnected',
@@ -87,29 +157,225 @@ export const useAppStore = create<AppState>()(
         tempUnit: 'C',
         showIntro: true,
         reducedMotion: false,
+        motionPreference: 'system',
+        activeMode: 'morning',
+        highContrastFloorplan: false,
+        pinnedDeviceIds: [],
+        cardOrderIds: [],
       },
 
-      // --- Device actions ---
-      setDeviceState: (id, state) =>
-        set((s) => ({
-          devices: s.devices.map((d) =>
-            d.id === id ? { ...d, confirmedState: state, pendingState: null, errorMessage: null } : d
-          ),
-        })),
+      // --- Command lifecycle (optimistic pending + ACK + rollback) ---
+      beginDeviceCommand: (id, requestedState, isDemo = false) =>
+        set((s) => {
+          const list = isDemo ? s.demoSnapshot.devices : s.devices;
+          const target = list.find((d) => d.id === id);
+          if (!target) return s;
 
-      setPendingState: (id, state) =>
-        set((s) => ({
-          devices: s.devices.map((d) =>
-            d.id === id ? { ...d, pendingState: state } : d
-          ),
-        })),
+          const pendingEntry: PendingCommand = {
+            deviceId: id,
+            requestedState,
+            previousConfirmedState: target.confirmedState,
+            startedAt: Date.now(),
+            status: 'pending',
+            errorMessage: null,
+          };
 
-      setDeviceError: (id, msg) =>
+          const updateList = list.map((d) =>
+            d.id === id ? { ...d, pendingState: requestedState, errorMessage: null } : d
+          );
+
+          if (isDemo) {
+            return {
+              pendingCommands: { ...s.pendingCommands, [id]: pendingEntry },
+              demoSnapshot: { ...s.demoSnapshot, devices: updateList },
+            };
+          }
+          return {
+            pendingCommands: { ...s.pendingCommands, [id]: pendingEntry },
+            devices: updateList,
+          };
+        }),
+
+      confirmDeviceCommand: (id, confirmedState, isDemo = false) =>
+        set((s) => {
+          const ts = nowIso();
+          const { [id]: _cleared, ...restPending } = s.pendingCommands;
+          void _cleared;
+
+          if (isDemo) {
+            const nextDevices = s.demoSnapshot.devices.map((d) =>
+              d.id === id ? reconcileCommandAck(d, confirmedState, ts) : d
+            );
+            const nextSnap: DemoSnapshot = {
+              ...s.demoSnapshot,
+              devices: nextDevices,
+              energySamples: appendBoundedSample(s.demoSnapshot.energySamples, {
+                timestamp: Date.now(),
+                watts: estimateDemoLoadWatts(nextDevices),
+              }),
+            };
+            demoAdapter.saveSnapshot(nextSnap);
+            return {
+              pendingCommands: restPending,
+              demoSnapshot: nextSnap,
+            };
+          }
+
+          const nextDevices = s.devices.map((d) =>
+            d.id === id ? reconcileCommandAck(d, confirmedState, ts) : d
+          );
+          return {
+            pendingCommands: restPending,
+            devices: nextDevices,
+            liveEnergySamples: appendBoundedSample(s.liveEnergySamples, {
+              timestamp: Date.now(),
+              watts: calculateLiveWatts(nextDevices),
+            }),
+          };
+        }),
+
+      failDeviceCommand: (id, errorMessage, isDemo = false) =>
+        set((s) => {
+          const pending = s.pendingCommands[id];
+          const nextPendingMap: Record<string, PendingCommand> = pending
+            ? {
+                ...s.pendingCommands,
+                [id]: { ...pending, status: 'failed', errorMessage },
+              }
+            : s.pendingCommands;
+
+          if (isDemo) {
+            const nextDevices = s.demoSnapshot.devices.map((d) =>
+              d.id === id ? rollbackCommandFailure(d, pending, errorMessage) : d
+            );
+            return {
+              pendingCommands: nextPendingMap,
+              demoSnapshot: { ...s.demoSnapshot, devices: nextDevices },
+            };
+          }
+
+          const nextDevices = s.devices.map((d) =>
+            d.id === id ? rollbackCommandFailure(d, pending, errorMessage) : d
+          );
+          return {
+            pendingCommands: nextPendingMap,
+            devices: nextDevices,
+          };
+        }),
+
+      // --- Legacy-compatible Device actions ---
+      setDeviceState: (id, state) => {
+        const inDemo = get().demoSnapshot.devices.some((d) => d.id === id);
+        if (inDemo) {
+          get().confirmDeviceCommand(id, state, true);
+          return;
+        }
+        get().confirmDeviceCommand(id, state, false);
+      },
+
+      setPendingState: (id, state) => {
+        const inDemo = get().demoSnapshot.devices.some((d) => d.id === id);
+        if (state) {
+          get().beginDeviceCommand(id, state, inDemo);
+        } else {
+          set((s) => ({
+            devices: s.devices.map((d) => (d.id === id ? { ...d, pendingState: null } : d)),
+            demoSnapshot: {
+              ...s.demoSnapshot,
+              devices: s.demoSnapshot.devices.map((d) =>
+                d.id === id ? { ...d, pendingState: null } : d
+              ),
+            },
+          }));
+        }
+      },
+
+      setDeviceError: (id, msg) => {
+        const inDemo = get().demoSnapshot.devices.some((d) => d.id === id);
+        if (msg) {
+          get().failDeviceCommand(id, msg, inDemo);
+        } else {
+          set((s) => ({
+            devices: s.devices.map((d) => (d.id === id ? { ...d, errorMessage: null } : d)),
+            demoSnapshot: {
+              ...s.demoSnapshot,
+              devices: s.demoSnapshot.devices.map((d) =>
+                d.id === id ? { ...d, errorMessage: null } : d
+              ),
+            },
+          }));
+        }
+      },
+
+      updateDeviceDimmer: (id, patch, isDemo = get().preferences.demoMode) => {
+        const brightness = clampBrightness(patch.brightness, 0, 100, 1);
+        if (isDemo && get().demoSnapshot.devices.some((d) => d.id === id)) {
+          const nextSnap = demoAdapter.updateDimmer(id, brightness, patch.kelvin, patch.rgbHex);
+          set({ demoSnapshot: nextSnap });
+          return;
+        }
         set((s) => ({
-          devices: s.devices.map((d) =>
-            d.id === id ? { ...d, errorMessage: msg, pendingState: null } : d
-          ),
-        })),
+          devices: s.devices.map((d) => {
+            if (d.id !== id) return d;
+            const prev = d.capabilities?.dimmer;
+            return {
+              ...d,
+              lastConfirmedAt: nowIso(),
+              capabilities: {
+                canSwitch: true,
+                ...d.capabilities,
+                dimmer: {
+                  min: prev?.min ?? 0,
+                  max: prev?.max ?? 100,
+                  step: prev?.step ?? 1,
+                  kelvinMin: prev?.kelvinMin ?? 2700,
+                  kelvinMax: prev?.kelvinMax ?? 6000,
+                  supportsRgb: prev?.supportsRgb ?? true,
+                  brightness,
+                  kelvin: patch.kelvin ?? prev?.kelvin ?? 3200,
+                  rgbHex: patch.rgbHex ?? prev?.rgbHex,
+                },
+              },
+            };
+          }),
+        }));
+      },
+
+      updateDeviceThermostat: (id, targetTempC, isDemo = get().preferences.demoMode) => {
+        if (isDemo && get().demoSnapshot.devices.some((d) => d.id === id)) {
+          const nextSnap = demoAdapter.updateThermostat(id, targetTempC);
+          set({ demoSnapshot: nextSnap });
+          return;
+        }
+        set((s) => ({
+          devices: s.devices.map((d) => {
+            if (d.id !== id) return d;
+            const prev = d.capabilities?.thermostat;
+            const clamped = clampCelsius(
+              targetTempC,
+              prev?.minC ?? 16,
+              prev?.maxC ?? 30,
+              prev?.stepC ?? 0.5
+            );
+            return {
+              ...d,
+              lastConfirmedAt: nowIso(),
+              capabilities: {
+                canSwitch: true,
+                ...d.capabilities,
+                thermostat: {
+                  minC: prev?.minC ?? 16,
+                  maxC: prev?.maxC ?? 30,
+                  stepC: prev?.stepC ?? 0.5,
+                  measuredTempC: prev?.measuredTempC ?? null,
+                  mode: prev?.mode ?? 'Cooling',
+                  targetTempC: clamped,
+                },
+              },
+            };
+          }),
+        }));
+      },
 
       addDevice: (device) => {
         const newDevice: Device = {
@@ -118,6 +384,7 @@ export const useAppStore = create<AppState>()(
           confirmedState: 'unknown',
           pendingState: null,
           errorMessage: null,
+          lastConfirmedAt: null,
           scheduleIds: [],
           addedAt: nowIso(),
         };
@@ -166,6 +433,21 @@ export const useAppStore = create<AppState>()(
           });
         }
       },
+
+      setDemoGateLocked: (locked) =>
+        set((s) => {
+          const nextSnap: DemoSnapshot = { ...s.demoSnapshot, gateLocked: locked };
+          demoAdapter.saveSnapshot(nextSnap);
+          return { demoSnapshot: nextSnap };
+        }),
+
+      recordLiveEnergySample: () =>
+        set((s) => ({
+          liveEnergySamples: appendBoundedSample(s.liveEnergySamples, {
+            timestamp: Date.now(),
+            watts: calculateLiveWatts(s.devices),
+          }),
+        })),
 
       // --- Room actions ---
       addRoom: (room) => {
@@ -263,37 +545,72 @@ export const useAppStore = create<AppState>()(
 
       // --- Preferences ---
       setPreference: (key, value) =>
-        set((s) => ({ preferences: { ...s.preferences, [key]: value } })),
+        set((s) => {
+          const nextPrefs = { ...s.preferences, [key]: value };
+          if (key === 'demoMode') {
+            return {
+              preferences: nextPrefs,
+              bluetooth: { ...s.bluetooth, isDemo: Boolean(value) },
+            };
+          }
+          return { preferences: nextPrefs };
+        }),
+
+      togglePinDevice: (deviceId) =>
+        set((s) => {
+          const prev = s.preferences.pinnedDeviceIds ?? [];
+          const next = prev.includes(deviceId)
+            ? prev.filter((id) => id !== deviceId)
+            : [...prev, deviceId];
+          return {
+            preferences: { ...s.preferences, pinnedDeviceIds: next },
+          };
+        }),
+
+      setCardOrder: (deviceIds) =>
+        set((s) => ({
+          preferences: { ...s.preferences, cardOrderIds: deviceIds },
+        })),
+
+      resetCardPreferences: () =>
+        set((s) => ({
+          preferences: {
+            ...s.preferences,
+            pinnedDeviceIds: [],
+            cardOrderIds: [],
+          },
+        })),
 
       resetDemoData: () => {
-        set({
-          devices: DEFAULT_DEVICES,
-          rooms: DEFAULT_ROOMS,
-          schedules: DEFAULT_SCHEDULES,
-          activity: [],
+        const freshDemo = demoAdapter.resetSnapshot();
+        set((s) => ({
+          demoSnapshot: freshDemo,
+          pendingCommands: {},
           bluetooth: {
+            ...s.bluetooth,
             status: 'disconnected',
-            deviceName: null,
-            deviceAddress: null,
             errorMessage: null,
-            lastConnectedAt: null,
-            isDemo: true,
           },
-        });
+        }));
       },
     }),
     {
       name: 'home-automation-state',
+      version: APP_STORE_VERSION,
+      migrate: migratePersistedAppState,
       storage: createJSONStorage(() => localStorage),
+      // IMPORTANT: demoSnapshot & pendingCommands are NEVER persisted into 'home-automation-state'.
+      // Demo lives strictly in 'home-automation-demo-v1' via DemoAdapter.
       partialize: (state) => ({
         devices: state.devices,
         rooms: state.rooms,
         schedules: state.schedules,
-        activity: state.activity.slice(0, 50), // persist last 50
+        activity: state.activity.slice(0, 50),
+        liveEnergySamples: state.liveEnergySamples.slice(-60),
         preferences: state.preferences,
         bluetooth: {
           ...state.bluetooth,
-          status: 'disconnected', // always start disconnected
+          status: 'disconnected',
           deviceName: state.bluetooth.deviceName,
           deviceAddress: state.bluetooth.deviceAddress,
         },

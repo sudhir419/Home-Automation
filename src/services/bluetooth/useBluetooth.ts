@@ -1,27 +1,35 @@
 // ============================================================
 // BLUETOOTH HOOK — React integration
-// Connects bluetoothService & backend API → appStore
+// Strictly separates DemoAdapter from Live Hardware transport
 // ============================================================
 import { useCallback, useEffect, useRef } from 'react';
-import { bluetoothAdapter, buildCommand } from './bluetoothService';
+import {
+  bluetoothAdapter,
+  buildCommand,
+  getBluetoothAvailability,
+} from './bluetoothService';
 import { useAppStore } from '../../store/appStore';
 import { apiClient } from '../api/apiClient';
+import { demoAdapter } from '../demo/DemoAdapter';
+import type { PresetApplyResult, PresetApplyTarget } from '../../models/types';
 
 export function useBluetooth() {
   const setBluetooth = useAppStore((s) => s.setBluetooth);
   const addActivity = useAppStore((s) => s.addActivity);
-  const setDeviceState = useAppStore((s) => s.setDeviceState);
-  const setPendingState = useAppStore((s) => s.setPendingState);
-  const setDeviceError = useAppStore((s) => s.setDeviceError);
+  const beginDeviceCommand = useAppStore((s) => s.beginDeviceCommand);
+  const confirmDeviceCommand = useAppStore((s) => s.confirmDeviceCommand);
+  const failDeviceCommand = useAppStore((s) => s.failDeviceCommand);
   const btState = useAppStore((s) => s.bluetooth);
+  const demoMode = useAppStore((s) => s.preferences.demoMode);
 
-  // Register message handler once
   const unsubRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    // Only bind Live hardware listeners when NOT isolated inside Demo mode
+    if (demoMode) return;
+
     unsubRef.current = bluetoothAdapter.onMessage((msg) => {
       const raw = msg.raw.trim();
-      // Parse ACK messages from mock/firmware
       if (raw.startsWith('ACK:')) {
         const cmd = raw.slice(4);
         addActivity({
@@ -38,15 +46,18 @@ export function useBluetooth() {
       }
     });
 
-    // Listen to real-time WebSocket state changes from centralized ESP32 backend
     const unsubWs = apiClient.on('DEVICE_STATE_CHANGE', (payload) => {
       if (payload.deviceId && payload.state) {
         if (payload.state === 'pending') {
-          setPendingState(payload.deviceId, payload.pendingState || null);
+          beginDeviceCommand(payload.deviceId, payload.pendingState || 'pending', false);
         } else if (payload.state === 'error') {
-          setDeviceError(payload.deviceId, payload.errorMessage || 'Hardware error');
+          failDeviceCommand(payload.deviceId, payload.errorMessage || 'Hardware error', false);
         } else {
-          setDeviceState(payload.deviceId, payload.state as 'on' | 'off');
+          confirmDeviceCommand(
+            payload.deviceId,
+            payload.state as 'on' | 'off' | 'unknown' | 'stale' | 'offline',
+            false
+          );
         }
       }
     });
@@ -55,9 +66,30 @@ export function useBluetooth() {
       unsubRef.current?.();
       unsubWs();
     };
-  }, [addActivity, setBluetooth, setDeviceError, setDeviceState, setPendingState]);
+  }, [
+    addActivity,
+    beginDeviceCommand,
+    confirmDeviceCommand,
+    demoMode,
+    failDeviceCommand,
+    setBluetooth,
+  ]);
 
   const scan = useCallback(async () => {
+    const availability = getBluetoothAvailability();
+    if (availability === 'requires-https') {
+      const msg = 'Web Bluetooth requires HTTPS (or localhost) in a Chromium browser.';
+      setBluetooth({ status: 'unavailable', errorMessage: msg });
+      addActivity({ category: 'bluetooth', level: 'warning', title: 'HTTPS Required for BLE', detail: msg, isHardwareConfirmed: false });
+      return;
+    }
+    if (availability === 'unsupported') {
+      const msg = 'Web Bluetooth is unavailable in this browser. Switch to Chrome/Edge or use Demo Mode.';
+      setBluetooth({ status: 'unavailable', errorMessage: msg });
+      addActivity({ category: 'bluetooth', level: 'warning', title: 'BLE Unsupported', detail: msg, isHardwareConfirmed: false });
+      return;
+    }
+
     setBluetooth({ status: 'scanning', errorMessage: null });
     addActivity({ category: 'bluetooth', level: 'info', title: 'Scanning for devices…', detail: null, isHardwareConfirmed: false });
     try {
@@ -67,9 +99,12 @@ export function useBluetooth() {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const isCancelled = msg.toLowerCase().includes('cancel');
-      if (isCancelled) {
+      const lower = msg.toLowerCase();
+      if (lower.includes('cancel')) {
         setBluetooth({ status: 'disconnected', errorMessage: null });
+      } else if (lower.includes('permission') || lower.includes('notallowed')) {
+        setBluetooth({ status: 'permission-required', errorMessage: msg });
+        addActivity({ category: 'bluetooth', level: 'warning', title: 'Bluetooth permission denied', detail: msg, isHardwareConfirmed: false });
       } else {
         setBluetooth({ status: 'error', errorMessage: msg });
         addActivity({ category: 'bluetooth', level: 'error', title: 'Scan failed', detail: msg, isHardwareConfirmed: false });
@@ -103,71 +138,121 @@ export function useBluetooth() {
     }
   }, [addActivity, btState.deviceName, setBluetooth]);
 
-  const sendDeviceCommand = useCallback(async (deviceId: string, action: 'on' | 'off', demoMode: boolean) => {
-    const cmd = buildCommand(deviceId, action);
+  const sendDeviceCommand = useCallback(
+    async (deviceId: string, action: 'on' | 'off', useDemoAdapter: boolean): Promise<boolean> => {
+      // 1. ISOLATED DEMO DOMAIN: Never invoke apiClient or Web Bluetooth
+      if (useDemoAdapter) {
+        beginDeviceCommand(deviceId, action, true);
+        const res = await demoAdapter.executeSwitchCommand(deviceId, action, 140);
+        confirmDeviceCommand(deviceId, res.state, true);
+        addActivity({
+          category: 'device',
+          level: 'info',
+          title: `[DEMO] ${deviceId} -> ${action.toUpperCase()}`,
+          detail: 'Simulated inside isolated Demo workspace — zero hardware calls',
+          isHardwareConfirmed: false,
+        });
+        return true;
+      }
 
-    // 1. If in DEMO MODE: Simulate locally and optionally notify backend
-    if (demoMode) {
-      setPendingState(deviceId, action === 'on' ? 'on' : 'off');
-      await new Promise((r) => setTimeout(r, 600));
-      setDeviceState(deviceId, action === 'on' ? 'on' : 'off');
+      // 2. LIVE HARDWARE DOMAIN: Transmit over BLE or backend bridge, reconcile or rollback
+      const cmd = buildCommand(deviceId, action);
+      beginDeviceCommand(deviceId, action, false);
       addActivity({
         category: 'device',
         level: 'info',
-        title: `[DEMO] ${cmd ? cmd.trim() : deviceId} executed`,
-        detail: 'Simulated — no hardware confirmation',
+        title: `Sending command: ${cmd ? cmd.trim() : `${deviceId} -> ${action}`}`,
+        detail: 'Awaiting hardware confirmation…',
         isHardwareConfirmed: false,
       });
 
-      // Async report to backend in background (demo mode)
-      apiClient.controlDevice(deviceId, action, true).catch(() => {});
-      return true;
-    }
-
-    // 2. REAL HARDWARE MODE: Connect to physical ESP32-WROOM-32 via Backend REST/MQTT
-    setPendingState(deviceId, action === 'on' ? 'on' : 'off');
-    addActivity({
-      category: 'device',
-      level: 'info',
-      title: `Sending command: ${cmd ? cmd.trim() : `${deviceId} -> ${action}`}`,
-      detail: 'Transmitting via MQTT to ESP32-WROOM-32...',
-      isHardwareConfirmed: false,
-    });
-
-    try {
-      // First attempt: Backend REST / MQTT API to centralized ESP32
-      const res = await apiClient.controlDevice(deviceId, action, false);
-      setDeviceState(deviceId, action === 'on' ? 'on' : 'off');
-      addActivity({
-        category: 'device',
-        level: 'success',
-        title: `Hardware ACK: ${deviceId.toUpperCase()}`,
-        detail: `${res.message} (${res.executionTimeMs}ms)`,
-        isHardwareConfirmed: true,
-      });
-      return true;
-    } catch (apiErr: any) {
-      // If direct Bluetooth is connected locally, try bluetoothAdapter fallback
-      if (bluetoothAdapter.isConnected() && cmd) {
-        try {
+      try {
+        if (bluetoothAdapter.isConnected() && cmd) {
           await bluetoothAdapter.sendCommand(cmd);
-          setDeviceState(deviceId, action === 'on' ? 'on' : 'off');
+          confirmDeviceCommand(deviceId, action, false);
+          addActivity({
+            category: 'device',
+            level: 'success',
+            title: `BLE Confirmed: ${cmd.trim()}`,
+            detail: 'Acknowledged by ESP32 peripheral',
+            isHardwareConfirmed: true,
+          });
           return true;
-        } catch (btErr: any) {
-          const msg = btErr instanceof Error ? btErr.message : String(btErr);
-          setDeviceError(deviceId, msg);
-          addActivity({ category: 'device', level: 'error', title: `Command failed: ${cmd.trim()}`, detail: msg, isHardwareConfirmed: false });
-          return false;
+        }
+
+        const res = await apiClient.controlDevice(deviceId, action, false);
+        confirmDeviceCommand(deviceId, action, false);
+        addActivity({
+          category: 'device',
+          level: 'success',
+          title: `Hardware ACK: ${deviceId.toUpperCase()}`,
+          detail: `${res.message} (${res.executionTimeMs}ms)`,
+          isHardwareConfirmed: true,
+        });
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        failDeviceCommand(deviceId, msg, false);
+        addActivity({
+          category: 'device',
+          level: 'error',
+          title: `Command failed: ${deviceId}`,
+          detail: `${msg} (confirmed state restored)`,
+          isHardwareConfirmed: false,
+        });
+        return false;
+      }
+    },
+    [addActivity, beginDeviceCommand, confirmDeviceCommand, failDeviceCommand]
+  );
+
+  /**
+   * Explicit Preset Apply runner: never implies atomic completion,
+   * tracks succeeded / failed / skipped per device cleanly.
+   */
+  const sendCommandBatch = useCallback(
+    async (
+      modeId: string,
+      targets: PresetApplyTarget[],
+      useDemoAdapter: boolean
+    ): Promise<PresetApplyResult> => {
+      const succeededIds: string[] = [];
+      const failed: { deviceId: string; deviceName: string; reason: string }[] = [];
+      const skipped: { deviceId: string; deviceName: string; reason: string }[] = [];
+
+      for (const target of targets) {
+        if (!target.eligible) {
+          skipped.push({
+            deviceId: target.deviceId,
+            deviceName: target.deviceName,
+            reason: target.skipReason || 'Not eligible for preset automation',
+          });
+          continue;
+        }
+
+        const ok = await sendDeviceCommand(
+          target.deviceId,
+          target.targetAction,
+          useDemoAdapter
+        );
+        if (ok) {
+          succeededIds.push(target.deviceId);
+        } else {
+          const pendingErr =
+            useAppStore.getState().pendingCommands[target.deviceId]?.errorMessage ||
+            'Device offline or command rejected';
+          failed.push({
+            deviceId: target.deviceId,
+            deviceName: target.deviceName,
+            reason: pendingErr,
+          });
         }
       }
 
-      // Hardware failed or timed out
-      const msg = apiErr instanceof Error ? apiErr.message : String(apiErr);
-      setDeviceError(deviceId, msg);
-      addActivity({ category: 'device', level: 'error', title: `Hardware Error: ${deviceId}`, detail: msg, isHardwareConfirmed: false });
-      return false;
-    }
-  }, [addActivity, setDeviceError, setDeviceState, setPendingState]);
+      return { modeId, succeededIds, failed, skipped };
+    },
+    [sendDeviceCommand]
+  );
 
   return {
     status: btState.status,
@@ -176,9 +261,11 @@ export function useBluetooth() {
     errorMessage: btState.errorMessage,
     lastConnectedAt: btState.lastConnectedAt,
     isDemo: btState.isDemo,
+    availability: getBluetoothAvailability(),
     scan,
     connect,
     disconnect,
     sendDeviceCommand,
+    sendCommandBatch,
   };
 }

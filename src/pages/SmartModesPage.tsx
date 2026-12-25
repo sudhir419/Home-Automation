@@ -12,6 +12,8 @@ import {
 import { useAppStore } from '../store/appStore';
 import { showToast } from '../hooks/useToast';
 import { MOTION_SPRINGS } from '../styles/motion';
+import { useBluetooth } from '../services/bluetooth/useBluetooth';
+import type { Device, PresetApplyResult, PresetApplyTarget } from '../models/types';
 
 interface SmartMode {
   id: string;
@@ -96,38 +98,88 @@ const MODE_ICONS: Record<string, React.ElementType> = {
 export default function SmartModesPage() {
   const preferences = useAppStore((s) => s.preferences);
   const setPreference = useAppStore((s) => s.setPreference);
-  const devices = useAppStore((s) => s.devices);
-  const setDeviceState = useAppStore((s) => s.setDeviceState);
+  const liveDevices = useAppStore((s) => s.devices);
+  const demoDevices = useAppStore((s) => s.demoSnapshot.devices);
+  const { sendCommandBatch } = useBluetooth();
 
-  const [activating, setActivating] = useState<string | null>(null);
+  const devices = preferences.demoMode ? demoDevices : liveDevices;
+  const [applyingModeId, setApplyingModeId] = useState<string | null>(null);
+  const [confirmModeId, setConfirmModeId] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<PresetApplyResult | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const activeMode = preferences.activeMode || (preferences.defaultRoomId ?? undefined);
+  const activeMode = preferences.activeMode || 'morning';
 
-  function activateMode(modeId: string) {
-    setActivating(modeId);
-
-    setTimeout(() => {
-      const mode = MODES.find((m) => m.id === modeId);
-      if (!mode) return;
-
-      if (modeId === 'away' || modeId === 'sleep') {
-        devices.forEach((d) => setDeviceState(d.id, 'off'));
-        showToast(`${mode.name} Mode — All devices turned OFF`, 'info');
-      } else if (modeId === 'home') {
-        devices.filter((d) => d.category === 'lighting').forEach((d) => setDeviceState(d.id, 'on'));
-        showToast(`${mode.name} Mode activated`, 'success');
-      } else if (modeId === 'night') {
-        devices.filter((d) => d.category === 'lighting').forEach((d) => setDeviceState(d.id, 'off'));
-        devices.filter((d) => d.category === 'climate').forEach((d) => setDeviceState(d.id, 'on'));
-        showToast(`${mode.name} Mode activated`, 'success');
-      } else {
-        showToast(`${mode.name} Mode activated`, 'success');
+  function buildPresetTargets(modeId: string, list: Device[]): PresetApplyTarget[] {
+    return list.map((d) => {
+      // Never touch water-heating mains hazard or security locks via preset automation
+      if (d.category === 'water-heating') {
+        return {
+          deviceId: d.id,
+          deviceName: d.name,
+          targetAction: 'off',
+          eligible: false,
+          skipReason: 'Safety interlock: water heaters excluded from presets',
+        };
+      }
+      const isReachable = preferences.demoMode ? true : d.support === 'supported';
+      if (!isReachable) {
+        return {
+          deviceId: d.id,
+          deviceName: d.name,
+          targetAction: 'off',
+          eligible: false,
+          skipReason: 'No live hardware output configured',
+        };
       }
 
-      setPreference('activeMode', modeId);
-      setActivating(null);
-    }, 550);
+      let targetAction: 'on' | 'off' = 'off';
+      if (modeId === 'home') {
+        targetAction = d.category === 'lighting' || d.category === 'fan' ? 'on' : 'off';
+      } else if (modeId === 'night') {
+        targetAction = d.category === 'climate' || d.category === 'fan' ? 'on' : 'off';
+      } else if (modeId === 'away' || modeId === 'sleep') {
+        targetAction = 'off';
+      } else {
+        targetAction = d.confirmedState === 'on' ? 'on' : 'off';
+      }
+
+      return {
+        deviceId: d.id,
+        deviceName: d.name,
+        targetAction,
+        eligible: true,
+      };
+    });
+  }
+
+  function handleSelectVisualMode(modeId: string) {
+    setPreference('activeMode', modeId);
+    setConfirmModeId(modeId);
+    setLastResult(null);
+  }
+
+  async function handleConfirmApplyPreset(modeId: string) {
+    const mode = MODES.find((m) => m.id === modeId);
+    if (!mode) return;
+    setApplyingModeId(modeId);
+    const targets = buildPresetTargets(modeId, devices);
+    const result = await sendCommandBatch(modeId, targets, preferences.demoMode);
+    setLastResult(result);
+    setApplyingModeId(null);
+    setConfirmModeId(null);
+
+    if (result.failed.length > 0) {
+      showToast(
+        `${mode.name}: ${result.succeededIds.length} applied, ${result.failed.length} failed`,
+        'warning'
+      );
+    } else {
+      showToast(
+        `${mode.name} preset applied to ${result.succeededIds.length} device${result.succeededIds.length === 1 ? '' : 's'}`,
+        'success'
+      );
+    }
   }
 
   return (
@@ -165,9 +217,62 @@ export default function SmartModesPage() {
       <div className="alert info mb-5" style={{ fontSize: 'var(--text-xs)' }}>
         <Info size={14} style={{ flexShrink: 0 }} />
         <span>
-          Smart Modes send batch commands to your connected ESP32 via Bluetooth. Ensure Bluetooth is connected for real hardware effects.
+          Visual mode selection changes the interface only. Hardware commands run strictly after you review affected devices and click <strong>Apply Preset</strong> (locks &amp; safety interlocks excluded).
         </span>
       </div>
+
+      {confirmModeId && (() => {
+        const previewTargets = buildPresetTargets(confirmModeId, devices);
+        const eligibleTargets = previewTargets.filter((t) => t.eligible);
+        const skippedTargets = previewTargets.filter((t) => !t.eligible);
+        const modeMeta = MODES.find((m) => m.id === confirmModeId);
+        return (
+          <div className="card mb-5" style={{ padding: 16, border: '1px solid rgba(59,130,246,0.35)' }}>
+            <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--color-text-primary)', marginBottom: 6 }}>
+              Review &amp; Apply {modeMeta?.name} Preset ({preferences.demoMode ? 'Demo Workspace' : 'Live Hardware'})
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
+              {eligibleTargets.length} eligible device{eligibleTargets.length === 1 ? '' : 's'} will be switched; {skippedTargets.length} skipped (unconfigured/safety-excluded). Zero security lock writes.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+              {eligibleTargets.map((t) => (
+                <span key={t.deviceId} className="badge" style={{ fontSize: 11 }}>
+                  {t.deviceName}: {t.targetAction.toUpperCase()}
+                </span>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ minHeight: 44 }}
+                disabled={applyingModeId !== null || eligibleTargets.length === 0}
+                onClick={() => handleConfirmApplyPreset(confirmModeId)}
+              >
+                {applyingModeId ? 'Applying…' : 'Apply Preset'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ minHeight: 44 }}
+                onClick={() => setConfirmModeId(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {lastResult && (
+        <div className={`alert ${lastResult.failed.length > 0 ? 'warning' : 'success'} mb-5`} style={{ fontSize: 12 }}>
+          <Info size={14} style={{ flexShrink: 0 }} />
+          <span>
+            Succeeded: {lastResult.succeededIds.length} · Failed: {lastResult.failed.length} · Skipped: {lastResult.skipped.length}
+            {lastResult.failed.length > 0 && ` (${lastResult.failed.map((f) => `${f.deviceName}: ${f.reason}`).join('; ')})`}
+          </span>
+        </div>
+      )}
 
       {/* Mode cards — Responsive mobile wrapping ensures 0 horizontal cropping */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -175,7 +280,7 @@ export default function SmartModesPage() {
           const Icon = mode.icon;
           const isActive = activeMode === mode.id;
           const isExpanded = expanded === mode.id;
-          const isActivating = activating === mode.id;
+          const isActivating = applyingModeId === mode.id;
 
           return (
             <motion.div
@@ -269,12 +374,12 @@ export default function SmartModesPage() {
                     className={`btn btn-sm ${isActive ? 'btn-secondary' : 'btn-primary'}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      activateMode(mode.id);
+                      handleSelectVisualMode(mode.id);
                     }}
-                    disabled={isActivating || isActive}
+                    disabled={isActivating}
                     style={{
-                      minHeight: 38,
-                      padding: '6px 12px',
+                      minHeight: 44,
+                      padding: '6px 14px',
                       borderRadius: 'var(--radius-full)',
                       background: isActive ? undefined : mode.color,
                       borderColor: isActive ? undefined : mode.color,
@@ -288,10 +393,10 @@ export default function SmartModesPage() {
                       'Applying…'
                     ) : isActive ? (
                       <>
-                        <Check size={13} /> Active
+                        <Check size={13} /> Review &amp; Apply
                       </>
                     ) : (
-                      'Activate'
+                      'Select Mode'
                     )}
                   </button>
                   <button

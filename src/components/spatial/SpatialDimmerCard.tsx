@@ -1,16 +1,18 @@
 // ============================================================
-// SPATIAL FULL-CARD TOUCH DIMMER LIGHT
-// GPU-composited horizontal slider (scaleX transform), haptic ticks,
-// Kelvin luminous glow, and strictly long-press appliance delete
+// SPATIAL LUMINOUS DIMMER CARD
+// - Separate 44x44 Power Toggle vs Dedicated Dimmer Track
+// - Local drag preview ONLY; commits once on release / keyboard commit
+// - Distinguishes 0% ON vs OFF vs Unknown/Offline
+// - High-contrast scrim keeps text >= WCAG AA across 0..100% glow
+// - Supports optional Kelvin presets, RGB swatch & daylight preview
 // ============================================================
-import React, { useState, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { Lightbulb, SunMedium } from 'lucide-react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { Lightbulb, Power, Pencil, Trash2, Pin, SunMedium } from 'lucide-react';
 import type { Device } from '../../models/types';
+import { clampBrightness, getEffectiveCapabilities } from '../../models/capabilities';
 import { useBluetooth } from '../../services/bluetooth/useBluetooth';
 import { useAppStore } from '../../store/appStore';
 import { showToast } from '../../hooks/useToast';
-import { MOTION_SPRINGS } from '../../styles/motion';
 import DeviceModal from '../DeviceModal';
 
 interface Props {
@@ -18,351 +20,614 @@ interface Props {
   roomName?: string;
   initialBrightness?: number;
   kelvin?: number;
+  isPinned?: boolean;
+  onTogglePin?: (deviceId: string) => void;
 }
 
-function kelvinToRgb(k: number) {
-  if (k <= 3000) return { hex: '#F59E0B', glow: 'rgba(245, 158, 11, 0.42)', label: 'Warm Amber 2700K' };
-  if (k <= 4500) return { hex: '#FDE047', glow: 'rgba(253, 224, 71, 0.36)', label: 'Neutral Warm 3800K' };
-  return { hex: '#38BDF8', glow: 'rgba(56, 189, 248, 0.38)', label: 'Daylight Crisp 6000K' };
-}
+const KELVIN_PRESETS = [
+  { kelvin: 2700, label: 'Warm', hex: '#F59E0B', glow: 'rgba(245, 158, 11, 0.36)' },
+  { kelvin: 3800, label: 'Neutral', hex: '#FDE047', glow: 'rgba(253, 224, 71, 0.28)' },
+  { kelvin: 5600, label: 'Daylight', hex: '#38BDF8', glow: 'rgba(56, 189, 248, 0.32)' },
+] as const;
+
+const RGB_SWATCHES = ['#F59E0B', '#38BDF8', '#EC4899', '#8B5CF6'] as const;
 
 export function SpatialDimmerCard({
   device,
   roomName,
   initialBrightness = 75,
-  kelvin = 2700,
+  kelvin: initialKelvin = 3200,
+  isPinned = false,
+  onTogglePin,
 }: Props) {
-  const [brightness, setBrightness] = useState(device.confirmedState === 'on' ? initialBrightness : 0);
+  const caps = getEffectiveCapabilities(device);
+  const confirmedBrightness =
+    caps.dimmer?.brightness ?? (device.confirmedState === 'on' ? initialBrightness : 0);
+  const confirmedKelvin = caps.dimmer?.kelvin ?? initialKelvin;
+
+  const [previewBrightness, setPreviewBrightness] = useState(confirmedBrightness);
+  const [selectedKelvin, setSelectedKelvin] = useState(confirmedKelvin);
+  const [selectedRgb, setSelectedRgb] = useState<string | undefined>(caps.dimmer?.rgbHex);
+  const [daylightPreview, setDaylightPreview] = useState<'none' | 'dawn' | 'noon' | 'dusk'>('none');
   const [isDragging, setIsDragging] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isLongPressing, setIsLongPressing] = useState(false);
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastStepRef = useRef<number>(Math.round(initialBrightness / 10));
 
-  const cardRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef(confirmedBrightness);
+  const lastStepHapticRef = useRef(Math.round(confirmedBrightness / 10));
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const { sendDeviceCommand } = useBluetooth();
-  const setDeviceState = useAppStore((s) => s.setDeviceState);
+  const updateDeviceDimmer = useAppStore((s) => s.updateDeviceDimmer);
   const removeDevice = useAppStore((s) => s.removeDevice);
   const preferences = useAppStore((s) => s.preferences);
 
-  const isOn = brightness > 0 && device.confirmedState === 'on';
-  const colorSpec = kelvinToRgb(kelvin);
-  const fillScale = (isOn ? brightness : 0) / 100;
+  useEffect(() => {
+    if (!isDragging) {
+      setPreviewBrightness(confirmedBrightness);
+      previewRef.current = confirmedBrightness;
+    }
+  }, [confirmedBrightness, isDragging]);
 
-  const updateBrightnessFromPointer = useCallback(
-    (clientX: number) => {
-      if (!cardRef.current) return;
-      const rect = cardRef.current.getBoundingClientRect();
-      const x = clientX - rect.left;
-      const ratio = Math.max(0, Math.min(1, x / rect.width));
-      const newPercent = Math.round(ratio * 100);
+  const isOn = device.confirmedState === 'on';
+  const isUnknown = device.confirmedState === 'unknown' || device.confirmedState === 'offline' || device.confirmedState === 'disconnected';
+  const canControl = device.support === 'supported' || (preferences.demoMode && device.support === 'demo');
 
-      const currentStep = Math.round(newPercent / 10);
-      if (currentStep !== lastStepRef.current) {
-        lastStepRef.current = currentStep;
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try {
-            navigator.vibrate(6);
-          } catch {
-            // vibrate unsupported
-          }
-        }
+  const kelvinSpec =
+    KELVIN_PRESETS.find((k) => Math.abs(k.kelvin - selectedKelvin) < 700) ??
+    KELVIN_PRESETS[0];
+
+  const previewColorHex =
+    daylightPreview === 'dawn'
+      ? '#FB923C'
+      : daylightPreview === 'noon'
+        ? '#38BDF8'
+        : daylightPreview === 'dusk'
+          ? '#8B5CF6'
+          : selectedRgb || kelvinSpec.hex;
+
+  const fillRatio = isOn ? clampBrightness(previewBrightness, 0, 100, 1) / 100 : 0;
+
+  const commitBrightness = useCallback(
+    async (pct: number) => {
+      const clamped = clampBrightness(pct, 0, 100, 1);
+      previewRef.current = clamped;
+      setPreviewBrightness(clamped);
+      if (!canControl) {
+        showToast('Unconfigured hardware: connect BLE or enable Demo Mode', 'warning');
+        setPreviewBrightness(confirmedBrightness);
+        return;
       }
-
-      setBrightness(newPercent);
-      if (newPercent > 0 && device.confirmedState !== 'on') {
-        setDeviceState(device.id, 'on');
-        sendDeviceCommand(device.id, 'on', preferences.demoMode);
-      } else if (newPercent === 0 && device.confirmedState === 'on') {
-        setDeviceState(device.id, 'off');
-        sendDeviceCommand(device.id, 'off', preferences.demoMode);
+      updateDeviceDimmer(
+        device.id,
+        { brightness: clamped, kelvin: selectedKelvin, rgbHex: selectedRgb },
+        preferences.demoMode
+      );
+      if (clamped > 0 && device.confirmedState !== 'on') {
+        await sendDeviceCommand(device.id, 'on', preferences.demoMode);
+      } else if (clamped === 0 && device.confirmedState === 'on') {
+        await sendDeviceCommand(device.id, 'off', preferences.demoMode);
       }
     },
-    [device, preferences.demoMode, sendDeviceCommand, setDeviceState]
+    [
+      canControl,
+      confirmedBrightness,
+      device.confirmedState,
+      device.id,
+      preferences.demoMode,
+      selectedKelvin,
+      selectedRgb,
+      sendDeviceCommand,
+      updateDeviceDimmer,
+    ]
   );
 
-  const handlePointerDown = (e: React.PointerEvent) => {
+  const computeFromPointer = (clientX: number) => {
+    if (!trackRef.current) return previewRef.current;
+    const rect = trackRef.current.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / (rect.width || 1)));
+    const pct = Math.round(ratio * 100);
+    const stepBucket = Math.round(pct / 10);
+    if (stepBucket !== lastStepHapticRef.current) {
+      lastStepHapticRef.current = stepBucket;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(5);
+        } catch {
+          // optional
+        }
+      }
+    }
+    return pct;
+  };
+
+  const handleTrackPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
     setIsDragging(true);
-    updateBrightnessFromPointer(e.clientX);
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDragging) return;
-    updateBrightnessFromPointer(e.clientX);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent) => {
-    setIsDragging(false);
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-  };
-
-  const togglePower = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isOn) {
-      setBrightness(0);
-      setDeviceState(device.id, 'off');
-      sendDeviceCommand(device.id, 'off', preferences.demoMode);
-    } else {
-      const restore = brightness > 0 ? brightness : 80;
-      setBrightness(restore);
-      setDeviceState(device.id, 'on');
-      sendDeviceCommand(device.id, 'on', preferences.demoMode);
+    const next = computeFromPointer(e.clientX);
+    previewRef.current = next;
+    setPreviewBrightness(next);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
     }
   };
 
-  const handlePointerDownName = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+  const handleTrackPointerMove = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    const next = computeFromPointer(e.clientX);
+    previewRef.current = next;
+    setPreviewBrightness(next);
+  };
+
+  const handleTrackPointerUp = async (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    try {
+      if ((e.currentTarget as HTMLElement).hasPointerCapture?.(e.pointerId)) {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    await commitBrightness(previewRef.current);
+  };
+
+  const handleTrackPointerCancel = () => {
+    setIsDragging(false);
+    previewRef.current = confirmedBrightness;
+    setPreviewBrightness(confirmedBrightness);
+  };
+
+  const handleTrackKeyDown = async (e: React.KeyboardEvent) => {
+    let delta = 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 5;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -5;
+    else if (e.key === 'PageUp') delta = 15;
+    else if (e.key === 'PageDown') delta = -15;
+    else if (e.key === 'Home') {
+      e.preventDefault();
+      await commitBrightness(0);
+      return;
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      await commitBrightness(100);
+      return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    await commitBrightness(previewRef.current + delta);
+  };
+
+  // Long-press on header title reveals delete safely
+  const startLongPress = () => {
     setIsLongPressing(true);
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = setTimeout(() => {
       setIsLongPressing(false);
       setDeleteConfirmOpen(true);
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(60);
-        } catch {
-          // vibrate unsupported
-        }
-      }
-    }, 550);
+    }, 650);
   };
 
-  const handlePointerUpName = () => {
+  const cancelLongPress = () => {
+    setIsLongPressing(false);
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
-    setIsLongPressing(false);
   };
+
+  const stateBadge =
+    device.pendingState
+      ? 'Syncing…'
+      : isOn
+        ? `ON · ${previewBrightness}%`
+        : isUnknown
+          ? 'Unconfirmed'
+          : 'OFF · Standby';
 
   return (
     <>
-      <motion.div
-        ref={cardRef}
-        role="slider"
-        aria-label={`${device.name} brightness`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={isOn ? brightness : 0}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        whileTap={isDragging ? undefined : { scale: 0.985 }}
-        transition={MOTION_SPRINGS.snappy}
+      <article
+        className="glass-card"
         style={{
           position: 'relative',
-          borderRadius: '20px',
-          padding: '18px 20px',
-          background: 'rgba(255, 255, 255, 0.04)',
-          backdropFilter: 'blur(24px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-          border: '1px solid rgba(255, 255, 255, 0.09)',
-          boxShadow: isOn
-            ? `0 14px 40px rgba(0,0,0,0.4), 0 0 24px ${colorSpec.glow}`
-            : '0 8px 32px rgba(0,0,0,0.3)',
           overflow: 'hidden',
-          cursor: isDragging ? 'ew-resize' : 'pointer',
-          userSelect: 'none',
-          touchAction: 'none',
+          padding: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+          border: `1px solid ${isOn ? `${previewColorHex}55` : 'var(--color-border)'}`,
+          background: 'var(--surface-solid, #11141C)',
         }}
       >
-        {/* GPU-Composited Horizontal Slider Fill (scaleX instead of width) */}
-        <motion.div
-          animate={{ scaleX: fillScale }}
-          transition={{ ease: 'easeOut', duration: isDragging ? 0.02 : 0.25 }}
+        {/* GPU-composited horizontal luminous fill layer */}
+        <div
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
             transformOrigin: 'left center',
-            background: `linear-gradient(90deg, ${colorSpec.hex}22 0%, ${colorSpec.hex}55 100%)`,
-            borderRight: isOn ? `2px solid ${colorSpec.hex}` : 'none',
+            transform: `scaleX(${fillRatio}) translateZ(0)`,
+            transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.2, 0, 0, 1)',
+            background: `linear-gradient(90deg, ${previewColorHex}22 0%, ${previewColorHex}4A 100%)`,
             pointerEvents: 'none',
-            zIndex: 1,
-            willChange: 'transform',
+            zIndex: 0,
+          }}
+        />
+        {/* Contrast scrim behind card text ensuring WCAG AA legibility at 100% brightness */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'linear-gradient(180deg, rgba(8,9,11,0.52) 0%, rgba(8,9,11,0.34) 100%)',
+            pointerEvents: 'none',
+            zIndex: 0,
           }}
         />
 
-        {/* Card Content Row */}
-        <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isOn}
-                aria-label={`Toggle ${device.name}`}
-                onClick={togglePower}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: '12px',
-                  background: isOn ? `${colorSpec.hex}33` : 'rgba(255, 255, 255, 0.06)',
-                  border: isOn ? `1px solid ${colorSpec.hex}88` : '1px solid rgba(255, 255, 255, 0.1)',
-                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.5)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  transition: 'background 0.2s ease, border-color 0.2s ease',
-                  boxShadow: isOn ? `0 0 16px ${colorSpec.hex}66` : 'none',
-                }}
-              >
-                <Lightbulb size={20} style={{ color: isOn ? colorSpec.hex : 'currentColor' }} />
-              </button>
-
-              <div
-                style={{
-                  minWidth: 0,
-                  cursor: 'pointer',
-                  padding: '2px 4px',
-                  borderRadius: 6,
-                  background: isLongPressing ? 'rgba(239, 68, 68, 0.2)' : 'transparent',
-                  transition: 'background 0.2s',
-                }}
-                onPointerDown={handlePointerDownName}
-                onPointerUp={handlePointerUpName}
-                onPointerLeave={handlePointerUpName}
-                onPointerCancel={handlePointerUpName}
-                title="Press & hold on appliance name to delete"
-              >
-                <h4
-                  style={{
-                    margin: 0,
-                    fontSize: '15px',
-                    fontWeight: 700,
-                    fontFamily: 'var(--font-spatial-heading, "Plus Jakarta Sans", sans-serif)',
-                    color: '#FFFFFF',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {device.name}
-                </h4>
-                {roomName && (
-                  <p style={{ margin: 0, fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)' }}>
-                    {roomName}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <span
-                className="tabular-numbers"
-                style={{
-                  fontWeight: 800,
-                  fontSize: '18px',
-                  color: isOn ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)',
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                {isOn ? `${brightness}%` : 'OFF'}
-              </span>
-            </div>
-          </div>
-
+        {/* Header Row: Long-Press Name + Separate Power & Edit Buttons */}
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
           <div
+            onPointerDown={startLongPress}
+            onPointerUp={cancelLongPress}
+            onPointerLeave={cancelLongPress}
+            onPointerCancel={cancelLongPress}
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '11px',
-              color: 'rgba(255, 255, 255, 0.55)',
+              gap: 10,
+              minWidth: 0,
+              flex: 1,
+              cursor: 'default',
             }}
+            title="Long-press name to reveal Delete option"
           >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <SunMedium size={12} style={{ color: isOn ? colorSpec.hex : 'currentColor' }} />
-              <span>{isDragging ? `Dimming ${brightness}%` : 'Slide horizontally to dim'}</span>
-            </span>
-            <span className="tabular-numbers">{colorSpec.label}</span>
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: isOn ? `${previewColorHex}33` : 'rgba(148, 163, 184, 0.14)',
+                border: `1px solid ${isOn ? `${previewColorHex}66` : 'rgba(148, 163, 184, 0.22)'}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                color: isOn ? previewColorHex : 'var(--color-text-secondary)',
+              }}
+            >
+              <Lightbulb size={18} aria-hidden="true" />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: 14,
+                  color: 'var(--color-text-primary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  opacity: isLongPressing ? 0.7 : 1,
+                }}
+              >
+                {device.name}
+              </div>
+              <div
+                className="tabular-nums"
+                style={{
+                  fontSize: 11,
+                  fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+                  color: 'var(--color-text-secondary)',
+                }}
+              >
+                {roomName ? `${roomName} · ` : ''}
+                {stateBadge}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            {onTogglePin && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label={isPinned ? `Unpin ${device.name}` : `Pin ${device.name} to top`}
+                aria-pressed={isPinned}
+                onClick={() => onTogglePin(device.id)}
+                style={{ minWidth: 44, minHeight: 44, color: isPinned ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }}
+              >
+                <Pin size={15} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label={`Edit ${device.name}`}
+              onClick={() => setEditOpen(true)}
+              style={{ minWidth: 44, minHeight: 44 }}
+            >
+              <Pencil size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isOn}
+              aria-label={`Toggle power for ${device.name}`}
+              disabled={Boolean(device.pendingState)}
+              onClick={async () => {
+                if (!canControl) {
+                  showToast('Enable Demo Mode or configure BLE hardware', 'warning');
+                  return;
+                }
+                const target = isOn ? 'off' : 'on';
+                await sendDeviceCommand(device.id, target, preferences.demoMode);
+              }}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 12,
+                border: `1px solid ${isOn ? previewColorHex : 'var(--color-border)'}`,
+                background: isOn ? previewColorHex : 'rgba(255,255,255,0.06)',
+                color: isOn ? '#08090B' : 'var(--color-text-primary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <Power size={16} aria-hidden="true" />
+            </button>
           </div>
         </div>
-      </motion.div>
+
+        {/* Dedicated Horizontal Dimmer Track (isolated from Power/Edit buttons) */}
+        <div
+          ref={trackRef}
+          role="slider"
+          tabIndex={0}
+          aria-label={`${device.name} brightness`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={isOn ? previewBrightness : 0}
+          aria-valuetext={isOn ? `${previewBrightness}% brightness` : 'Off'}
+          onPointerDown={handleTrackPointerDown}
+          onPointerMove={handleTrackPointerMove}
+          onPointerUp={handleTrackPointerUp}
+          onPointerCancel={handleTrackPointerCancel}
+          onLostPointerCapture={() => {
+            if (isDragging) handleTrackPointerCancel();
+          }}
+          onKeyDown={handleTrackKeyDown}
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            height: 44,
+            borderRadius: 12,
+            background: 'rgba(255, 255, 255, 0.06)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            touchAction: 'pan-y',
+            cursor: 'ew-resize',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0 14px',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              transformOrigin: 'left center',
+              transform: `scaleX(${fillRatio})`,
+              background: `${previewColorHex}55`,
+              pointerEvents: 'none',
+            }}
+          />
+          <span
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            {isDragging ? 'Release to Apply' : 'Slide Dimmer'}
+          </span>
+          <span
+            className="tabular-nums"
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: 'var(--font-mono-numbers, "JetBrains Mono", monospace)',
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            {isOn ? `${previewBrightness}%` : 'OFF'}
+          </span>
+        </div>
+
+        {/* Capability-gated Kelvin / RGB / Visual Time-of-Day Preview */}
+        {caps.dimmer && (
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {KELVIN_PRESETS.map((preset) => {
+                const active = Math.abs(selectedKelvin - preset.kelvin) < 600;
+                return (
+                  <button
+                    key={preset.kelvin}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setSelectedKelvin(preset.kelvin);
+                      setSelectedRgb(undefined);
+                      setDaylightPreview('none');
+                      updateDeviceDimmer(
+                        device.id,
+                        { brightness: previewBrightness, kelvin: preset.kelvin },
+                        preferences.demoMode
+                      );
+                    }}
+                    style={{
+                      minHeight: 34,
+                      padding: '4px 10px',
+                      borderRadius: 9999,
+                      border: `1px solid ${active ? preset.hex : 'var(--color-border)'}`,
+                      background: active ? `${preset.hex}22` : 'transparent',
+                      color: active ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {caps.dimmer.supportsRgb && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {RGB_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Set color swatch ${hex}`}
+                    aria-pressed={selectedRgb === hex}
+                    onClick={() => {
+                      setSelectedRgb(hex);
+                      setDaylightPreview('none');
+                      updateDeviceDimmer(
+                        device.id,
+                        { brightness: previewBrightness, kelvin: selectedKelvin, rgbHex: hex },
+                        preferences.demoMode
+                      );
+                    }}
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: '50%',
+                      background: hex,
+                      border: selectedRgb === hex ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.28)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+                <button
+                  type="button"
+                  title="Preview daylight tone (visual preview only)"
+                  aria-label="Cycle daylight tone preview"
+                  onClick={() =>
+                    setDaylightPreview((p) =>
+                      p === 'none' ? 'dawn' : p === 'dawn' ? 'noon' : p === 'noon' ? 'dusk' : 'none'
+                    )
+                  }
+                  style={{
+                    minHeight: 30,
+                    padding: '2px 8px',
+                    borderRadius: 9999,
+                    border: '1px solid var(--color-border)',
+                    background: daylightPreview !== 'none' ? 'rgba(59,130,246,0.18)' : 'transparent',
+                    color: 'var(--color-text-secondary)',
+                    fontSize: 10,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <SunMedium size={11} aria-hidden="true" />
+                  <span>{daylightPreview === 'none' ? 'Preview' : daylightPreview}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Delete confirmation (shown strictly on long-press) */}
+        {deleteConfirmOpen && (
+          <div
+            role="alertdialog"
+            aria-label={`Confirm deletion of ${device.name}`}
+            style={{
+              position: 'relative',
+              zIndex: 2,
+              padding: '10px 12px',
+              borderRadius: 12,
+              background: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <span style={{ fontSize: 12, color: '#FCA5A5', fontWeight: 600 }}>
+              Remove {device.name}?
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ minHeight: 38, background: '#EF4444', color: '#FFFFFF', borderColor: '#EF4444' }}
+                onClick={() => {
+                  removeDevice(device.id);
+                  setDeleteConfirmOpen(false);
+                  showToast(`Removed ${device.name}`, 'warning');
+                }}
+              >
+                <Trash2 size={13} aria-hidden="true" /> Delete
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ minHeight: 38 }}
+                onClick={() => setDeleteConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </article>
 
       {editOpen && (
         <DeviceModal
           isOpen={editOpen}
-          onClose={() => setEditOpen(false)}
           mode="edit"
           device={device}
+          onClose={() => setEditOpen(false)}
         />
-      )}
-
-      {deleteConfirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 99999,
-            background: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            setDeleteConfirmOpen(false);
-          }}
-        >
-          <div
-            className="card"
-            style={{
-              width: '100%',
-              maxWidth: 380,
-              borderRadius: 22,
-              padding: '24px',
-              background: '#0D121E',
-              border: '1px solid rgba(239, 68, 68, 0.35)',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#FFFFFF', marginBottom: 8 }}>
-              Delete Appliance
-            </h3>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 1.5, marginBottom: 20 }}>
-              Are you sure you want to remove <strong>"{device.name}"</strong>? This will permanently delete it from your smart home panel.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setDeleteConfirmOpen(false)}
-                style={{ borderRadius: '9999px', padding: '10px 18px', fontSize: 13, minHeight: 44 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  removeDevice(device.id);
-                  showToast(`Deleted appliance "${device.name}"`, 'info');
-                  setDeleteConfirmOpen(false);
-                }}
-                style={{
-                  borderRadius: '9999px',
-                  padding: '10px 20px',
-                  fontSize: 13,
-                  minHeight: 44,
-                  background: '#EF4444',
-                  borderColor: '#EF4444',
-                  color: '#FFFFFF',
-                }}
-              >
-                Delete Appliance
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </>
   );

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "/tmp/ha-test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "tests/**/*.ts",
+    "src/models/capabilities.ts",
+    "src/models/types.ts",
+    "src/models/demoSeed.ts",
+    "src/services/demo/DemoAdapter.ts",
+    "src/services/bluetooth/bleConfig.ts",
+    "src/styles/modes.ts"
+  ]
+}

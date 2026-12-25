@@ -59,7 +59,9 @@ export default function MatrixBackground({
   config?: MatrixBackgroundConfig;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const reducedMotionPref = useAppStore((s) => s.preferences.reducedMotion);
+  const motionPref = useAppStore(
+    (s) => s.preferences.motionPreference ?? (s.preferences.reducedMotion ? 'reduced' : 'system')
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -68,7 +70,8 @@ export default function MatrixBackground({
     if (!ctx) return;
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let isReducedMotion = reducedMotionPref || motionQuery.matches;
+    let isReducedMotion =
+      motionPref === 'reduced' || (motionPref === 'system' && motionQuery.matches);
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -217,13 +220,15 @@ export default function MatrixBackground({
           pointer.y += (pointer.targetY - pointer.y) * followFactor;
         }
       }
-      pointer.strength += (targetStrength - pointer.strength) * Math.min(1, dt * 8.5);
+      pointer.strength += (targetStrength - pointer.strength) * Math.min(1, dt * 7.5);
       if (!pointer.active && pointer.strength < 0.002) pointer.strength = 0;
 
       const isMobile = width < 640;
       const ringRadius = isMobile ? config.ringRadiusMobile : config.ringRadiusDesktop;
       const influenceRadius = ringRadius + config.repulsionFeather;
       const influenceSq = influenceRadius * influenceRadius;
+      const meshZoneRadius = influenceRadius + config.linkDistance * 0.65;
+      const meshZoneSq = meshZoneRadius * meshZoneRadius;
       const px = pointer.x;
       const py = pointer.y;
       const pStrength = pointer.strength;
@@ -246,24 +251,26 @@ export default function MatrixBackground({
         let desiredX = n.homeX;
         let desiredY = n.homeY;
 
+        let cursorDistSq = Infinity;
         if (pStrength > 0.005 && px > -2000) {
           const dx = n.homeX - px;
           const dy = n.homeY - py;
-          const distSq = dx * dx + dy * dy;
+          cursorDistSq = dx * dx + dy * dy;
 
-          if (distSq < influenceSq) {
-            const dist = Math.sqrt(distSq);
+          if (cursorDistSq < influenceSq) {
+            const dist = Math.sqrt(cursorDistSq);
             if (dist < 0.001) {
               desiredX = n.homeX + ringRadius * pStrength;
               desiredY = n.homeY;
             } else if (dist < ringRadius) {
-              const pushTarget = ringRadius + (dist / ringRadius) * 14 * config.repulsionStrength;
+              // Spread interior nodes cleanly along an annular ring band around empty center
+              const pushTarget = ringRadius + (dist / ringRadius) * 20 * config.repulsionStrength;
               const pushed = dist + (pushTarget - dist) * pStrength;
               desiredX = px + (dx / dist) * pushed;
               desiredY = py + (dy / dist) * pushed;
             } else {
               const featherRatio = 1 - (dist - ringRadius) / config.repulsionFeather;
-              const nudge = featherRatio * featherRatio * 14 * pStrength * config.repulsionStrength;
+              const nudge = featherRatio * featherRatio * 18 * pStrength * config.repulsionStrength;
               desiredX = n.homeX + (dx / dist) * nudge;
               desiredY = n.homeY + (dy / dist) * nudge;
             }
@@ -282,7 +289,9 @@ export default function MatrixBackground({
         n.displacement = Math.sqrt(dispDx * dispDx + dispDy * dispDy);
         if (n.displacement > maxDisplacement) maxDisplacement = n.displacement;
 
-        if (n.displacement > 1.5) {
+        // Include both displaced perimeter nodes and nearby boundary intersections
+        // so wireframe triangles cleanly bridge the hollow ring to outer grid dots
+        if (n.displacement > 0.75 || (pStrength > 0.05 && cursorDistSq < meshZoneSq)) {
           activeNodeIndices.push(i);
           const gx = Math.floor(n.x * invCell);
           const gy = Math.floor(n.y * invCell);
@@ -296,16 +305,14 @@ export default function MatrixBackground({
         }
       }
 
-      if (activeNodeIndices.length > 1) {
-        ctx.lineWidth = 0.85;
+      if (activeNodeIndices.length > 1 && pStrength > 0.01) {
+        ctx.lineWidth = 0.95;
         for (let k = 0; k < activeNodeIndices.length; k += linkStep) {
           const i = activeNodeIndices[k];
           const a = nodes[i];
           const agx = Math.floor(a.x * invCell);
           const agy = Math.floor(a.y * invCell);
-
-          const aWeight = Math.min(1, a.displacement / 24);
-          if (aWeight < 0.08) continue;
+          const aWeight = Math.max(0.18, Math.min(1, a.displacement / 20));
 
           for (let oy = -1; oy <= 1; oy++) {
             for (let ox = -1; ox <= 1; ox++) {
@@ -317,14 +324,20 @@ export default function MatrixBackground({
                 const j = bucket[m];
                 if (j <= i) continue;
                 const b = nodes[j];
+                // At least one endpoint must be displaced or right at the halo boundary
+                if (a.displacement < 1.5 && b.displacement < 1.5) continue;
+
                 const dx = a.x - b.x;
                 const dy = a.y - b.y;
                 const dSq = dx * dx + dy * dy;
                 if (dSq > 0.1 && dSq < linkDistSq) {
                   const d = Math.sqrt(dSq);
-                  const bWeight = Math.min(1, b.displacement / 24);
+                  const bWeight = Math.max(0.18, Math.min(1, b.displacement / 20));
                   const alpha =
-                    (1 - d / linkDist) * config.linkMaxAlpha * Math.min(1, (aWeight + bWeight) * 0.65);
+                    (1 - d / linkDist) *
+                    config.linkMaxAlpha *
+                    pStrength *
+                    Math.min(1, (aWeight + bWeight) * 0.72);
                   if (alpha > 0.015) {
                     ctx.strokeStyle = `rgba(${themeColors.linkRgb}, ${alpha.toFixed(3)})`;
                     ctx.beginPath();
@@ -438,7 +451,8 @@ export default function MatrixBackground({
     };
 
     const onMotionChange = () => {
-      isReducedMotion = reducedMotionPref || motionQuery.matches;
+      isReducedMotion =
+        motionPref === 'reduced' || (motionPref === 'system' && motionQuery.matches);
       if (isReducedMotion) {
         stopLoop();
         renderStaticFrame();
@@ -491,7 +505,7 @@ export default function MatrixBackground({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery.removeEventListener('change', onMotionChange);
     };
-  }, [config, reducedMotionPref]);
+  }, [config, motionPref]);
 
   return (
     <canvas

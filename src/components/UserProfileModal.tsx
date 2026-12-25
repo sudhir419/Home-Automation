@@ -1,6 +1,7 @@
 // Residence User Profile Modal
 import { ShieldCheck, Bluetooth, MapPin, KeyRound, X } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface Props {
   isOpen: boolean;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export default function UserProfileModal({ isOpen, onClose }: Props) {
+  const dialogRef = useDialogA11y(isOpen, onClose);
   const devices = useAppStore((s) => s.devices);
   const rooms = useAppStore((s) => s.rooms);
   const bluetooth = useAppStore((s) => s.bluetooth);
@@ -15,7 +17,15 @@ export default function UserProfileModal({ isOpen, onClose }: Props) {
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className="modal-overlay"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Master Resident Profile"
+    >
       <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header" style={{ marginBottom: 'var(--space-4)' }}>
           <div className="flex items-center gap-3">
@@ -44,7 +54,7 @@ export default function UserProfileModal({ isOpen, onClose }: Props) {
               </p>
             </div>
           </div>
-          <button className="btn btn-ghost btn-icon sm" onClick={onClose} aria-label="Close Profile">
+          <button className="btn btn-ghost btn-icon sm" style={{ minWidth: 44, minHeight: 44 }} onClick={onClose} aria-label="Close Profile">
             <X size={16} />
           </button>
         </div>
