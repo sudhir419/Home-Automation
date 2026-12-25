@@ -630,11 +630,11 @@ a:hover { color: var(--color-accent-hover); }
     gap: 10px !important;
   }
 
-  /* 2-column responsive compact device grid */
+  /* Clean single-column full-width device cards on mobile (zero column clipping) */
   .mobile-device-grid {
     display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 10px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
   }
 }
 

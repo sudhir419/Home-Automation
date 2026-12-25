@@ -153,11 +153,10 @@ export function SpatialTelemetryHub({
           aria-label="Filter devices by room"
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             gap: 6,
-            overflowX: 'auto',
             paddingBottom: 4,
-            scrollbarWidth: 'none',
           }}
         >
           {tabs.map((tab, idx) => {

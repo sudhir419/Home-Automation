@@ -56,19 +56,19 @@ export function SpatialModeDock({ activeMode, onSelectMode }: Props) {
           role="radiogroup"
           aria-label="Visual Atmosphere Modes (UI theme only)"
           style={{
-            display: 'inline-flex',
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
             alignItems: 'center',
             gap: 4,
             padding: '5px',
-            borderRadius: '9999px',
+            borderRadius: '24px',
             background: 'var(--surface-elevated, rgba(18, 20, 26, 0.85))',
             backdropFilter: 'blur(20px) saturate(160%)',
             WebkitBackdropFilter: 'blur(20px) saturate(160%)',
             border: '1px solid var(--specular-border, rgba(255, 255, 255, 0.12))',
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
             maxWidth: '100%',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
           }}
         >
           {MODE_ITEMS.map((item, idx) => {
