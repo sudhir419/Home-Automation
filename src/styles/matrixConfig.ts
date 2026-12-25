@@ -1,6 +1,6 @@
 // ============================================================
 // MATRIX BACKGROUND CONFIGURATION
-// Tighter, clean hollow-ring cursor constellation
+// Balanced medium-point hollow-ring cursor constellation
 // ============================================================
 
 export interface MatrixBackgroundConfig {
@@ -26,7 +26,7 @@ export interface MatrixBackgroundConfig {
   repulsionFeather: number;
   /** Maximum distance (CSS px) between two nodes to draw a connecting link */
   linkDistance: number;
-  /** Maximum alpha for ring links (keeps geometry simple & clean) */
+  /** Maximum alpha for ring links (balanced visibility & readability) */
   linkMaxAlpha: number;
   /** Exponential follow speed for eased pointer tracking */
   pointerFollowSpeed: number;
@@ -45,18 +45,18 @@ export const MATRIX_CONFIG: MatrixBackgroundConfig = {
   majorGridEvery: 4,
   minorLineWidth: 1,
   majorLineWidth: 1,
-  dotRadiusMin: 0.9,
-  dotRadiusMax: 2.1,
-  dotAlphaMin: 0.34,
-  dotAlphaMax: 0.88,
-  ringRadiusDesktop: 82,
-  ringRadiusMobile: 58,
-  repulsionStrength: 0.9,
-  repulsionFeather: 28,
-  linkDistance: 62,
-  linkMaxAlpha: 0.24,
-  pointerFollowSpeed: 12.0,
-  nodeSpringSpeed: 13.0,
+  dotRadiusMin: 0.95,
+  dotRadiusMax: 2.2,
+  dotAlphaMin: 0.35,
+  dotAlphaMax: 0.9,
+  ringRadiusDesktop: 118,
+  ringRadiusMobile: 84,
+  repulsionStrength: 1.0,
+  repulsionFeather: 48,
+  linkDistance: 82,
+  linkMaxAlpha: 0.35,
+  pointerFollowSpeed: 10.0,
+  nodeSpringSpeed: 11.0,
   maxDevicePixelRatio: 2,
   resizeDebounceMs: 40,
   maxNodes: 2400,

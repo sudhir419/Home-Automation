@@ -234,11 +234,11 @@ test('five spatial modes carry exact tuned spring constants', () => {
   assert.deepEqual(SPATIAL_MODES.party.spring, { type: 'spring', stiffness: 300, damping: 27, mass: 0.9 });
 });
 
-test('matrix cursor config uses tighter halo radius and minimalist links', () => {
-  assert.ok(MATRIX_CONFIG.ringRadiusDesktop <= 90);
-  assert.ok(MATRIX_CONFIG.ringRadiusMobile <= 64);
-  assert.ok(MATRIX_CONFIG.linkDistance <= 70);
-  assert.ok(MATRIX_CONFIG.linkMaxAlpha <= 0.3);
+test('matrix cursor config uses balanced medium halo radius and clean link density', () => {
+  assert.ok(MATRIX_CONFIG.ringRadiusDesktop >= 110 && MATRIX_CONFIG.ringRadiusDesktop <= 130);
+  assert.ok(MATRIX_CONFIG.ringRadiusMobile >= 75 && MATRIX_CONFIG.ringRadiusMobile <= 92);
+  assert.ok(MATRIX_CONFIG.linkDistance >= 75 && MATRIX_CONFIG.linkDistance <= 90);
+  assert.ok(MATRIX_CONFIG.linkMaxAlpha >= 0.3 && MATRIX_CONFIG.linkMaxAlpha <= 0.4);
 });
 
 test('toast store deduplicates identical rapid messages and bounds stack to 3', () => {

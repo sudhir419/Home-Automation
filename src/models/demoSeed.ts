@@ -38,7 +38,7 @@ export const DEMO_ROOMS: Room[] = [
 export const DEMO_DEVICES: Device[] = [
   {
     id: 'demo-light-living',
-    name: 'Living Architectural Halo',
+    name: 'Halo Light',
     category: 'lighting',
     roomId: 'living',
     icon: 'Lightbulb',
@@ -68,7 +68,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-light-bedroom',
-    name: 'Bedroom Cove Strips',
+    name: 'Cove Light',
     category: 'lighting',
     roomId: 'bedroom',
     icon: 'Lightbulb',
@@ -98,7 +98,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-light-kitchen',
-    name: 'Kitchen Task Rail',
+    name: 'Kitchen Rail',
     category: 'lighting',
     roomId: 'kitchen',
     icon: 'Lightbulb',
@@ -127,7 +127,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-light-studio',
-    name: 'Studio Desk Bar',
+    name: 'Desk Bar',
     category: 'lighting',
     roomId: 'studio',
     icon: 'Lightbulb',
@@ -157,7 +157,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-ac-living',
-    name: 'Living Inverter HVAC',
+    name: 'Living AC',
     category: 'climate',
     roomId: 'living',
     icon: 'Thermometer',
@@ -184,7 +184,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-ac-bedroom',
-    name: 'Bedroom Precision Climate',
+    name: 'Bedroom AC',
     category: 'climate',
     roomId: 'bedroom',
     icon: 'Thermometer',
@@ -211,7 +211,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-fan-living',
-    name: 'Living AeroBLDC Fan',
+    name: 'Living Fan',
     category: 'fan',
     roomId: 'living',
     icon: 'Wind',
@@ -228,7 +228,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-tv-living',
-    name: 'Cinema OLED Display',
+    name: 'Cinema TV',
     category: 'entertainment',
     roomId: 'living',
     icon: 'Tv',
@@ -245,7 +245,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-audio-studio',
-    name: 'Studio Reference Monitors',
+    name: 'Studio Audio',
     category: 'entertainment',
     roomId: 'studio',
     icon: 'Speaker',
@@ -262,7 +262,7 @@ export const DEMO_DEVICES: Device[] = [
   },
   {
     id: 'demo-outlet-kitchen',
-    name: 'Espresso Smart Outlet',
+    name: 'Coffee Plug',
     category: 'outlet',
     roomId: 'kitchen',
     icon: 'Plug',

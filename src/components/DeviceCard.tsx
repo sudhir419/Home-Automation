@@ -177,9 +177,9 @@ export default function DeviceCard({ device, showRoom = true }: Props) {
           onPointerCancel={handlePointerUpName}
           title="Press & hold on appliance name to delete"
         >
-          <p className="device-name truncate" style={{ margin: 0 }}>{device.name}</p>
+          <p className="device-name" style={{ margin: 0, lineHeight: 1.3, wordBreak: 'break-word' }}>{device.name}</p>
           {showRoom && room && (
-            <p className="device-room truncate" style={{ margin: 0 }}>{room.name}</p>
+            <p className="device-room" style={{ margin: 0, lineHeight: 1.25 }}>{room.name}</p>
           )}
         </div>
 

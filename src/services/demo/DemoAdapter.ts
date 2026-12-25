@@ -24,7 +24,7 @@ export interface DemoSnapshot {
 
 function createInitialSnapshot(): DemoSnapshot {
   return {
-    version: 1,
+    version: 2,
     devices: DEMO_DEVICES.map((d) => ({ ...d, capabilities: d.capabilities ? { ...d.capabilities } : undefined })),
     rooms: DEMO_ROOMS.map((r) => ({ ...r, deviceIds: [...r.deviceIds] })),
     gateLocked: true,
@@ -49,13 +49,13 @@ export class IsolatedDemoAdapter {
         return fresh;
       }
       const parsed = JSON.parse(raw) as Partial<DemoSnapshot>;
-      if (!Array.isArray(parsed.devices) || !Array.isArray(parsed.rooms)) {
+      if (!Array.isArray(parsed.devices) || !Array.isArray(parsed.rooms) || (parsed.version ?? 1) < 2) {
         const fresh = createInitialSnapshot();
         this.saveSnapshot(fresh);
         return fresh;
       }
       return {
-        version: 1,
+        version: 2,
         devices: parsed.devices,
         rooms: parsed.rooms,
         gateLocked: typeof parsed.gateLocked === 'boolean' ? parsed.gateLocked : true,
